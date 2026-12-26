@@ -10,7 +10,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as SecureStore from 'expo-secure-store';
 import { DEFAULT_OWNER_SETTINGS, SERVICE_CATALOG, formatInrFromPaise, type ServiceType } from '@dharti/shared';
 import type { Session } from '@supabase/supabase-js';
 import { flushOfflineQueue } from '../src/lib/job-sync';
@@ -39,10 +41,13 @@ export default function OperatorHomeScreen() {
   const [lang, setLang] = useState<'en' | 'hi'>('hi');
   const [showStaffLogin, setShowStaffLogin] = useState(false);
   const [forceLanding, setForceLanding] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [slideIdx, setSlideIdx] = useState(0);
   const [rates, setRates] = useState({
     tractorPerHour: DEFAULT_OWNER_SETTINGS.tractorRotavatorRatePaisePerHour,
     seedDrillPerAcre: DEFAULT_OWNER_SETTINGS.seedDrillRatePaisePerAcre,
     harvesterPerAcre: DEFAULT_OWNER_SETTINGS.combineHarvesterRatePaisePerAcre,
+    reaperPerAcre: DEFAULT_OWNER_SETTINGS.strawReaperRatePaisePerAcre,
     smallToolPerDay: DEFAULT_OWNER_SETTINGS.smallToolRatePaisePerDay,
     smallToolDeposit: DEFAULT_OWNER_SETTINGS.smallToolDepositPaise,
   });
@@ -177,11 +182,17 @@ export default function OperatorHomeScreen() {
   );
 
   useEffect(() => {
+    void SecureStore.getItemAsync('dharti_onboarded_v1').then((v) => {
+      if (!v) setShowOnboarding(true);
+    });
+  }, []);
+
+  useEffect(() => {
     if (!supabase) return;
     void supabase
       .from('owner_settings')
       .select(
-        'tractor_rotavator_rate_paise_per_hour, seed_drill_rate_paise_per_acre, harvester_rate_paise_per_acre, small_tool_rate_paise_per_day, small_tool_deposit_paise',
+        'tractor_rotavator_rate_paise_per_hour, seed_drill_rate_paise_per_acre, harvester_rate_paise_per_acre, straw_reaper_rate_paise_per_acre, small_tool_rate_paise_per_day, small_tool_deposit_paise',
       )
       .limit(1)
       .maybeSingle()
@@ -191,6 +202,7 @@ export default function OperatorHomeScreen() {
             tractorPerHour: data.tractor_rotavator_rate_paise_per_hour ?? DEFAULT_OWNER_SETTINGS.tractorRotavatorRatePaisePerHour,
             seedDrillPerAcre: data.seed_drill_rate_paise_per_acre ?? DEFAULT_OWNER_SETTINGS.seedDrillRatePaisePerAcre,
             harvesterPerAcre: data.harvester_rate_paise_per_acre ?? DEFAULT_OWNER_SETTINGS.combineHarvesterRatePaisePerAcre,
+            reaperPerAcre: data.straw_reaper_rate_paise_per_acre ?? DEFAULT_OWNER_SETTINGS.strawReaperRatePaisePerAcre,
             smallToolPerDay: data.small_tool_rate_paise_per_day ?? DEFAULT_OWNER_SETTINGS.smallToolRatePaisePerDay,
             smallToolDeposit: data.small_tool_deposit_paise ?? DEFAULT_OWNER_SETTINGS.smallToolDepositPaise,
           });
@@ -299,6 +311,74 @@ export default function OperatorHomeScreen() {
     );
   }
 
+  if (showOnboarding && !session) {
+    const slides = [
+      {
+        icon: 'tractor' as const,
+        title: lang === 'hi' ? 'मशीन बुक करें' : 'Book a Machine',
+        desc: lang === 'hi' ? 'ट्रैक्टर, सीड ड्रिल, हार्वेस्टर और स्ट्रॉ रीपर आसानी से बुक करें।' : 'Book tractors, seed drills, harvesters, and straw reapers.',
+      },
+      {
+        icon: 'calendar-clock' as const,
+        title: lang === 'hi' ? 'खाली समय चुनें' : 'Pick a Free Time Slot',
+        desc: lang === 'hi' ? 'उपलब्ध समय स्लॉट देखें और बिना डबल बुकिंग के अनुरोध भेजें।' : 'See live slot availability with zero double-booking.',
+      },
+      {
+        icon: 'receipt' as const,
+        title: lang === 'hi' ? 'साफ बिल देखें' : 'See Your Clean Bill',
+        desc: lang === 'hi' ? 'बिना GST का पक्का बिल, फोटो और हस्ताक्षर के साथ।' : 'Itemised non-GST bills with field photos and signatures.',
+      },
+    ];
+    const finishOnboarding = () => {
+      void SecureStore.setItemAsync('dharti_onboarded_v1', '1');
+      setShowOnboarding(false);
+    };
+    const cur = slides[slideIdx] ?? slides[0]!;
+    return (
+      <View style={[styles.container, { flex: 1, justifyContent: 'space-between', paddingTop: 56, paddingBottom: 32 }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable style={[styles.secondaryBtn, lang === 'hi' && { backgroundColor: '#1B4D3E' }]} onPress={() => setLang('hi')}>
+              <Text style={[styles.secondaryBtnText, lang === 'hi' && { color: '#fff' }]}>हिंदी</Text>
+            </Pressable>
+            <Pressable style={[styles.secondaryBtn, lang === 'en' && { backgroundColor: '#1B4D3E' }]} onPress={() => setLang('en')}>
+              <Text style={[styles.secondaryBtnText, lang === 'en' && { color: '#fff' }]}>English</Text>
+            </Pressable>
+          </View>
+          <Pressable onPress={finishOnboarding}>
+            <Text style={{ fontWeight: '700', color: '#4B5563' }}>{lang === 'hi' ? 'छोड़ें' : 'Skip'}</Text>
+          </Pressable>
+        </View>
+
+        <View style={{ alignItems: 'center', gap: 16, paddingHorizontal: 12 }}>
+          <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: '#E2F5EC', alignItems: 'center', justifyContent: 'center' }}>
+            <MaterialCommunityIcons name={cur.icon} size={48} color="#1B4D3E" />
+          </View>
+          <Text style={[styles.title, { textAlign: 'center' }]}>{cur.title}</Text>
+          <Text style={[styles.muted, { textAlign: 'center', fontSize: 15 }]}>{cur.desc}</Text>
+          <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+            {slides.map((_, i) => (
+              <View key={i} style={{ width: i === slideIdx ? 22 : 8, height: 8, borderRadius: 4, backgroundColor: i === slideIdx ? '#1B4D3E' : '#CBD5E1' }} />
+            ))}
+          </View>
+        </View>
+
+        <Pressable
+          style={styles.primaryBtn}
+          onPress={() => {
+            if (slideIdx < slides.length - 1) setSlideIdx((s) => s + 1);
+            else finishOnboarding();
+          }}
+        >
+          <Text style={styles.primaryBtnText}>
+            {slideIdx < slides.length - 1 ? (lang === 'hi' ? 'आगे बढ़ें' : 'Next') : (lang === 'hi' ? 'शुरू करें' : 'Get Started')}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   if (!session || forceLanding) {
     const istNow = new Date().toLocaleString('en-IN', {
       timeZone: 'Asia/Kolkata',
@@ -307,14 +387,22 @@ export default function OperatorHomeScreen() {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const services = [
+      { icon: 'tractor' as const, name: lang === 'hi' ? 'ट्रैक्टर + रोटावेटर' : 'Tractor + Rotavator', price: `${formatInrFromPaise(rates.tractorPerHour)} / hr` },
+      { icon: 'seed-outline' as const, name: lang === 'hi' ? 'सीड ड्रिल' : 'Seed Drill', price: `${formatInrFromPaise(rates.seedDrillPerAcre)} / acre` },
+      { icon: 'barley' as const, name: lang === 'hi' ? 'कंबाइन हार्वेस्टर' : 'Combine Harvester', price: `${formatInrFromPaise(rates.harvesterPerAcre)} / acre` },
+      { icon: 'grass' as const, name: lang === 'hi' ? 'स्ट्रॉ रीपर' : 'Straw Reaper', price: `${formatInrFromPaise(rates.reaperPerAcre)} / acre` },
+      { icon: 'tools' as const, name: lang === 'hi' ? 'छोटे औज़ार' : 'Small Tools', price: `${formatInrFromPaise(rates.smallToolPerDay)} / day` },
+    ];
     return (
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView contentContainerStyle={[styles.container, { paddingTop: 52 }]}>
+        <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.topRow}>
           <Text style={{ fontSize: 12, fontWeight: '700', color: '#4B5563' }}>{istNow} IST</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {session ? (
               <Pressable style={styles.secondaryBtn} onPress={() => setForceLanding(false)}>
-                <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'डैशबोर्ड →' : 'Dashboard →'}</Text>
+                <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'डैशबोर्ड' : 'Dashboard'}</Text>
               </Pressable>
             ) : null}
             <Pressable
@@ -328,12 +416,19 @@ export default function OperatorHomeScreen() {
 
         {!showStaffLogin ? (
           <>
-            {/* Brand Hero */}
+            {/* Full-width Farm Artwork + Logo Hero */}
             <View style={{ backgroundColor: '#1B4D3E', borderRadius: 24, padding: 22, gap: 10 }}>
-              <Text style={{ fontSize: 28 }}>🚜🌾</Text>
-              <Text style={{ fontSize: 24, fontWeight: '900', color: '#FFFFFF' }}>
-                {lang === 'hi' ? 'धरती कृषि रेंटल्स' : 'Dharti Agri Rentals'}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: '#2E7D63', alignItems: 'center', justifyContent: 'center' }}>
+                    <MaterialCommunityIcons name="sprout" size={24} color="#FFFFFF" />
+                  </View>
+                  <Text style={{ fontSize: 20, fontWeight: '900', color: '#FFFFFF' }}>
+                    {lang === 'hi' ? 'धरती कृषि रेंटल्स' : 'Dharti Agri Rentals'}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="tractor-variant" size={32} color="#A7F3D0" />
+              </View>
               <Text style={{ fontSize: 14, color: '#D1FAE5', lineHeight: 20 }}>
                 {lang === 'hi'
                   ? 'पहली कॉल से कटाई के बाद आखिरी भुगतान तक — 40 गाँवों का भरोसेमंद कृषि साथी।'
@@ -341,60 +436,51 @@ export default function OperatorHomeScreen() {
               </Text>
             </View>
 
-            {/* Primary Role Buttons */}
-            <View style={{ gap: 10 }}>
-              <Pressable style={[styles.primaryBtn, { paddingVertical: 16 }]} onPress={() => router.push('/farmer')}>
+            {/* Primary CTA + Small Staff Link */}
+            <View style={{ gap: 10, alignItems: 'center' }}>
+              <Pressable style={[styles.primaryBtn, { width: '100%', paddingVertical: 16 }]} onPress={() => router.push('/farmer')}>
                 <Text style={[styles.primaryBtnText, { fontSize: 16 }]}>
-                  {lang === 'hi' ? '🌾 मैं किसान हूँ (I am a Farmer)' : '🌾 I am a Farmer (मैं किसान हूँ)'}
+                  {lang === 'hi' ? 'किसान के रूप में बुक करें' : 'Book as Farmer'}
                 </Text>
               </Pressable>
               <Pressable
-                style={[styles.secondaryBtn, { paddingVertical: 14 }]}
+                style={{ paddingVertical: 8 }}
                 onPress={() => {
                   if (session) setForceLanding(false);
                   else setShowStaffLogin(true);
                 }}
               >
-                <Text style={[styles.secondaryBtnText, { fontSize: 15 }]}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#1B4D3E', textDecorationLine: 'underline' }}>
                   {session
-                    ? lang === 'hi' ? 'स्टाफ होम पर जाएं →' : 'Go to Staff Home →'
-                    : lang === 'hi' ? '👷 स्टाफ / ऑपरेटर लॉगिन' : '👷 Staff / Operator Login'}
+                    ? lang === 'hi' ? 'स्टाफ होम पर जाएं' : 'Go to Staff Home'
+                    : lang === 'hi' ? 'स्टाफ लॉगिन' : 'Staff login'}
                 </Text>
               </Pressable>
             </View>
 
-            {/* Service Cards (from owner_settings) */}
+            {/* 2-Column Service Grid (from owner_settings) */}
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>
                 {lang === 'hi' ? 'सेवाएं और दरें (बिना GST)' : 'Services & Rates (No GST)'}
               </Text>
-              <View style={{ gap: 8 }}>
-                {[
-                  { icon: '🚜', name: lang === 'hi' ? 'ट्रैक्टर + रोटावेटर' : 'Tractor + Rotavator', price: `${formatInrFromPaise(rates.tractorPerHour)} / hr` },
-                  { icon: '🌱', name: lang === 'hi' ? 'सीड ड्रिल' : 'Seed Drill', price: `${formatInrFromPaise(rates.seedDrillPerAcre)} / acre` },
-                  { icon: '🌾', name: lang === 'hi' ? 'कंबाइन हार्वेस्टर' : 'Combine Harvester', price: `${formatInrFromPaise(rates.harvesterPerAcre)} / acre` },
-                  { icon: '🛠️', name: lang === 'hi' ? 'छोटे औज़ार (स्प्रेयर/पंप)' : 'Small Tools', price: `${formatInrFromPaise(rates.smallToolPerDay)} / day (${formatInrFromPaise(rates.smallToolDeposit)} deposit)` },
-                ].map((s) => (
-                  <View key={s.name} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F3FBF7', padding: 12, borderRadius: 12 }}>
-                    <Text style={{ fontWeight: '700', color: '#14202a' }}>{s.icon} {s.name}</Text>
-                    <Text style={{ fontWeight: '800', color: '#1B4D3E' }}>{s.price}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {services.map((s) => (
+                  <View
+                    key={s.name}
+                    style={{
+                      width: '48%',
+                      backgroundColor: '#F3FBF7',
+                      padding: 12,
+                      borderRadius: 14,
+                      gap: 6,
+                    }}
+                  >
+                    <MaterialCommunityIcons name={s.icon} size={22} color="#1B4D3E" />
+                    <Text style={{ fontWeight: '700', fontSize: 13, color: '#14202a' }}>{s.name}</Text>
+                    <Text style={{ fontWeight: '800', fontSize: 13, color: '#1B4D3E' }}>{s.price}</Text>
                   </View>
                 ))}
               </View>
-            </View>
-
-            {/* 3-Step How It Works */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>
-                {lang === 'hi' ? 'बुकिंग कैसे काम करती है (3 आसान चरण)' : 'How Booking Works (3 Simple Steps)'}
-              </Text>
-              {[
-                lang === 'hi' ? '1. सेवा, खेत और पसंदीदा समय चुनें' : '1. Pick service, field & free time slot',
-                lang === 'hi' ? '2. प्रबंधक की पुष्टि और हिंदी संदेश पाएं' : '2. Get confirmation & Hindi update',
-                lang === 'hi' ? '3. खेत पर काम, फोटो और साफ बिल' : '3. On-site job card, photo & clean bill',
-              ].map((step) => (
-                <Text key={step} style={styles.muted}>{step}</Text>
-              ))}
             </View>
           </>
         ) : (

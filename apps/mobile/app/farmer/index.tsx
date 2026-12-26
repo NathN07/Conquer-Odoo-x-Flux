@@ -96,6 +96,8 @@ export default function FarmerPortalScreen() {
     d.setDate(d.getDate() + 1);
     return d.toISOString().slice(0, 10);
   });
+  const [slots, setSlots] = useState<Array<{ label: string; available: boolean }>>([]);
+  const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [showCustomDate, setShowCustomDate] = useState(false);
   const [submittingReq, setSubmittingReq] = useState(false);
 
@@ -162,6 +164,20 @@ export default function FarmerPortalScreen() {
       }
     });
   }, [loadFarmerData]);
+
+  useEffect(() => {
+    if (!supabase || !preferredDate) return;
+    void supabase
+      .rpc('get_service_slot_availability', {
+        p_service_type: serviceType,
+        p_date: preferredDate,
+      })
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setSlots(data as Array<{ label: string; available: boolean }>);
+        }
+      });
+  }, [serviceType, preferredDate]);
 
   const handleRequestOtp = async () => {
     if (!supabase) return;
@@ -622,6 +638,35 @@ export default function FarmerPortalScreen() {
                   onChangeText={setPreferredDate}
                   placeholder="YYYY-MM-DD"
                 />
+              ) : null}
+
+              {slots.length > 0 ? (
+                <View style={{ marginTop: 10, gap: 6 }}>
+                  <Text style={styles.label}>
+                    {lang === 'hi' ? 'उपलब्ध समय (Free Time Slots)' : 'Available Time Slots'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {slots.map((s) => {
+                      const active = selectedSlot === s.label;
+                      return (
+                        <Pressable
+                          key={s.label}
+                          disabled={!s.available}
+                          onPress={() => setSelectedSlot(s.label)}
+                          style={[
+                            styles.chip,
+                            !s.available && { opacity: 0.4, borderColor: '#FCA5A5' },
+                            active && styles.chipActive,
+                          ]}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {s.label} · {s.available ? (lang === 'hi' ? 'खाली' : 'Free') : (lang === 'hi' ? 'व्यस्त' : 'Busy')}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
               ) : null}
 
               <Pressable
