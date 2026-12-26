@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Dharti Operator",
+    "slug": "dharti-operator",
+    "version": "0.1.0",
+    "scheme": "dharti",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.dharti.operator",
+      "permissions": ["CAMERA"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Dharti Operator to take photos of completed fields."
+        }
+      ]
+    ]
+  }
+}
