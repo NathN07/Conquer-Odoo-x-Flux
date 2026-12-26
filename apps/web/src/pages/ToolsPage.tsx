@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { calculateToolSettlementPaise, formatInrFromPaise } from '@dharti/shared';
+import {
+  DEFAULT_OWNER_SETTINGS,
+  calculateToolLateDaysIst,
+  calculateToolSettlementIst,
+  formatInrFromPaise,
+} from '@dharti/shared';
 import { AlertTriangle, CheckCircle2, Hammer, RotateCcw } from 'lucide-react';
 import { Badge, Button, GlassCard, Input, SolidCard, StatePanel } from '../components/ui/primitives';
 import {
@@ -11,13 +16,6 @@ import {
   type ToolRentalRow,
 } from '../lib/queries';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-
-function computeLateDays(rental: ToolRentalRow, nowMs: number): number {
-  if (rental.status === 'returned') return 0;
-  const dueMs = new Date(rental.due_back_at).getTime();
-  if (nowMs <= dueMs) return 0;
-  return Math.ceil((nowMs - dueMs) / (1000 * 60 * 60 * 24));
-}
 
 export function ToolsPage() {
   const queryClient = useQueryClient();
@@ -53,6 +51,14 @@ export function ToolsPage() {
   const [markDamaged, setMarkDamaged] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const settings = refQuery.data?.settings;
+  const dailyRatePaise =
+    settings?.small_tool_rate_paise_per_day ?? DEFAULT_OWNER_SETTINGS.smallToolRatePaisePerDay;
+  const depositPaise =
+    settings?.small_tool_deposit_paise ?? DEFAULT_OWNER_SETTINGS.smallToolDepositPaise;
+  const lateFeePaisePerDay =
+    settings?.small_tool_late_fee_paise_per_day ?? DEFAULT_OWNER_SETTINGS.smallToolLateFeePaisePerDay;
+
   const checkoutMutation = useMutation({
     mutationFn: async () => {
       if (!supabase) throw new Error('Supabase not configured');
@@ -71,7 +77,9 @@ export function ToolsPage() {
     onSuccess: () => {
       setSelectedToolId('');
       setCheckoutNotes('');
-      setNotice('Tool checked out with ₹1,000 deposit & Hindi WhatsApp receipt logged.');
+      setNotice(
+        `Tool checked out with ${formatInrFromPaise(depositPaise)} deposit & Hindi WhatsApp receipt logged.`,
+      );
       void queryClient.invalidateQueries({ queryKey: ['tools-rentals'] });
       void queryClient.invalidateQueries({ queryKey: ['whatsapp-messages'] });
     },
@@ -116,13 +124,10 @@ export function ToolsPage() {
 
   const checkinPreview = useMemo(() => {
     if (!activeCheckin) return null;
-    const outMs = new Date(activeCheckin.checked_out_at).getTime();
-    const dueMs = new Date(activeCheckin.due_back_at).getTime();
-    const daysUsed = Math.max(1, Math.ceil((nowMs - outMs) / 86400_000));
-    const expDays = Math.max(1, Math.ceil((dueMs - outMs) / 86400_000));
-    return calculateToolSettlementPaise({
-      daysUsed,
-      expectedDays: expDays,
+    return calculateToolSettlementIst({
+      checkedOutAt: activeCheckin.checked_out_at,
+      dueBackAt: activeCheckin.due_back_at,
+      returnedAt: nowMs,
       dailyRatePaise: activeCheckin.daily_rate_paise,
       depositPaise: activeCheckin.deposit_paise,
       lateFeePaisePerDay: activeCheckin.late_fee_paise_per_day,
@@ -135,13 +140,19 @@ export function ToolsPage() {
       <StatePanel
         kind="empty"
         title="Connect Supabase for Small Tools Desk"
-        message="Track battery sprayers and water pumps (₹300/day, ₹1,000 deposit, late fees, and damage deductions)."
+        message={`Track battery sprayers and water pumps (${formatInrFromPaise(dailyRatePaise)}/day, ${formatInrFromPaise(depositPaise)} deposit, late fees, and damage deductions).`}
       />
     );
   }
 
-  if (toolsQuery.isLoading || farmersQuery.isLoading) {
-    return <StatePanel kind="loading" title="Loading Small Tools Desk" message="Fetching store inventory and active rentals..." />;
+  if (toolsQuery.isLoading || farmersQuery.isLoading || refQuery.isLoading) {
+    return (
+      <StatePanel
+        kind="loading"
+        title="Loading Small Tools Desk"
+        message="Fetching store inventory, owner rates, and active rentals..."
+      />
+    );
   }
 
   if (toolsQuery.isError) {
@@ -152,9 +163,10 @@ export function ToolsPage() {
   const rentals = toolsQuery.data?.rentals ?? [];
   const availableTools = tools.filter((t) => t.status === 'available');
   const openRentals = rentals.filter((r) => r.status === 'checked_out' || r.status === 'overdue');
-  const lateRentals = openRentals.filter((r) => computeLateDays(r, nowMs) > 0);
+  const lateRentals = openRentals.filter(
+    (r) => calculateToolLateDaysIst(r.due_back_at, nowMs) > 0,
+  );
   const returnedRentals = rentals.filter((r) => r.status === 'returned');
-  const settings = refQuery.data?.settings;
 
   return (
     <div className="space-y-6">
@@ -165,9 +177,8 @@ export function ToolsPage() {
             Small Tools Desk (Battery Sprayers & Water Pumps)
           </h2>
           <p className="text-sm text-[var(--text-muted)]">
-            ₹{settings ? settings.small_tool_rate_paise_per_day / 100 : 300}/day · ₹
-            {settings ? settings.small_tool_deposit_paise / 1000 : '1,000'} deposit · ₹
-            {settings ? settings.small_tool_late_fee_paise_per_day / 100 : 150}/day late fee
+            {formatInrFromPaise(dailyRatePaise)}/day · {formatInrFromPaise(depositPaise)} deposit ·{' '}
+            {formatInrFromPaise(lateFeePaisePerDay)}/day late fee
           </p>
         </div>
         <div className="flex gap-2">
@@ -215,7 +226,7 @@ export function ToolsPage() {
               <option value="">Select tool...</option>
               {availableTools.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.code} — {t.name_en} ({formatInrFromPaise(t.daily_rate_paise)}/day)
+                  {t.code} — {t.name_en} ({formatInrFromPaise(dailyRatePaise)}/day)
                 </option>
               ))}
             </select>
@@ -257,7 +268,7 @@ export function ToolsPage() {
             onChange={(e) => setCheckoutNotes(e.target.value)}
           />
           <Button onClick={() => checkoutMutation.mutate()} disabled={checkoutMutation.isPending}>
-            Check Out Tool (₹1,000 Deposit)
+            Check Out Tool ({formatInrFromPaise(depositPaise)} Deposit)
           </Button>
         </div>
       </SolidCard>
@@ -268,7 +279,8 @@ export function ToolsPage() {
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold flex items-center gap-2">
               <RotateCcw className="h-4 w-4 text-[#D97706]" />
-              Check In & Deposit Settlement: {activeCheckin.tools?.code} ({activeCheckin.farmers?.full_name})
+              Check In & Deposit Settlement: {activeCheckin.tools?.code} (
+              {activeCheckin.farmers?.full_name})
             </h3>
             <Button variant="ghost" size="sm" onClick={() => setActiveCheckin(null)}>
               Cancel
@@ -363,7 +375,7 @@ export function ToolsPage() {
             </thead>
             <tbody>
               {openRentals.map((r) => {
-                const lateDays = computeLateDays(r, nowMs);
+                const lateDays = calculateToolLateDaysIst(r.due_back_at, nowMs);
                 return (
                   <tr key={r.id} className="border-b border-[var(--border-solid)]/60">
                     <td className="py-3 pr-3 font-semibold">
@@ -376,8 +388,18 @@ export function ToolsPage() {
                       </div>
                     </td>
                     <td className="py-3 pr-3 text-xs">
-                      <div>Out: {new Date(r.checked_out_at).toLocaleDateString('en-IN')}</div>
-                      <div>Due: {new Date(r.due_back_at).toLocaleDateString('en-IN')}</div>
+                      <div>
+                        Out:{' '}
+                        {new Date(r.checked_out_at).toLocaleDateString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                        })}
+                      </div>
+                      <div>
+                        Due:{' '}
+                        {new Date(r.due_back_at).toLocaleDateString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                        })}
+                      </div>
                     </td>
                     <td className="py-3 pr-3 text-xs">{r.checkout_condition}</td>
                     <td className="py-3 pr-3">

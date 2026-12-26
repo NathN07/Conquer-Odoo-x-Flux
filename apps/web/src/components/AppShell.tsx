@@ -26,7 +26,6 @@ interface NavItem {
   to: string;
   labelKey: TranslationKey;
   icon: typeof LayoutDashboard;
-  phaseBadge?: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -35,8 +34,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/scheduler', labelKey: 'navScheduler', icon: CalendarClock },
   { to: '/job-card', labelKey: 'navJobCard', icon: ClipboardCheck },
   { to: '/billing', labelKey: 'navBilling', icon: ReceiptIndianRupee },
-  { to: '/tools', labelKey: 'navTools', icon: Hammer, phaseBadge: 'P4' },
-  { to: '/maintenance', labelKey: 'navMaintenance', icon: Wrench, phaseBadge: 'P5' },
+  { to: '/tools', labelKey: 'navTools', icon: Hammer },
+  { to: '/maintenance', labelKey: 'navMaintenance', icon: Wrench },
   { to: '/whatsapp', labelKey: 'navWhatsApp', icon: MessageSquare },
   { to: '/settings', labelKey: 'navSettings', icon: Settings },
 ];
@@ -95,7 +94,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Icon className="h-4 w-4 shrink-0" />
                     <span>{t(item.labelKey)}</span>
                   </span>
-                  {item.phaseBadge ? <Badge tone="slate">{item.phaseBadge}</Badge> : null}
                 </NavLink>
               );
             })}

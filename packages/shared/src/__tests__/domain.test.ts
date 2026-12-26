@@ -3,6 +3,8 @@ import {
   acresToBigha,
   bookingCreateSchema,
   calculateJobBillPaise,
+  calculateToolLateDaysIst,
+  calculateToolSettlementIst,
   calculateToolSettlementPaise,
   convertToAcres,
   formatInrFromPaise,
@@ -70,6 +72,28 @@ describe('@dharti/shared domain rules', () => {
     expect(settlement.damageDeductionPaise).toBe(20_000);
     expect(settlement.refundPaise).toBe(5_000);
     expect(settlement.balanceDuePaise).toBe(0);
+  });
+
+  it('counts tool late days by Asia/Kolkata calendar dates (due 24 Dec, today 26 Dec => 2 days)', () => {
+    const checkedOutAt = '2026-12-23T09:10:00+05:30';
+    const dueBackAt = '2026-12-24T09:10:00+05:30';
+    const nowIst = '2026-12-26T14:47:20+05:30';
+
+    expect(calculateToolLateDaysIst(dueBackAt, nowIst)).toBe(2);
+
+    const istSettlement = calculateToolSettlementIst({
+      checkedOutAt,
+      dueBackAt,
+      returnedAt: nowIst,
+      dailyRatePaise: 30_000,
+      depositPaise: 100_000,
+      lateFeePaisePerDay: 15_000,
+      damageDeductionPaise: 0,
+    });
+    expect(istSettlement.lateDays).toBe(2);
+    expect(istSettlement.rentalChargePaise).toBe(30_000);
+    expect(istSettlement.lateChargePaise).toBe(30_000);
+    expect(istSettlement.refundPaise).toBe(40_000);
   });
 
   it('orders fair queue by request time first, then crop urgency, honoring manual rank overrides', () => {

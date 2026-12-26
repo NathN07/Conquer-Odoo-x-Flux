@@ -77,6 +77,18 @@ assert.equal((mechBills ?? []).length, 0);
 const { data: mechFarmers } = await mechanicClient.from('farmers').select('id');
 assert.equal((mechFarmers ?? []).length, 0);
 
+const { data: originalSettings, error: origSetErr } = await ownerClient
+  .from('owner_settings')
+  .select('*')
+  .eq('id', 1)
+  .single();
+assert.equal(origSetErr, null, origSetErr?.message);
+assert.equal(
+  originalSettings.small_tool_deposit_paise,
+  100000,
+  'owner_settings.small_tool_deposit_paise must be 100000 (Rs 1,000)',
+);
+
 const { data: mgrSettingsUp } = await managerClient
   .from('owner_settings')
   .update({ updated_at: new Date().toISOString() })
@@ -84,14 +96,21 @@ const { data: mgrSettingsUp } = await managerClient
   .select('id');
 assert.equal((mgrSettingsUp ?? []).length, 0);
 
-const { data: ownSettingsUp, error: ownSettingsErr } = await ownerClient
-  .from('owner_settings')
-  .update({ updated_at: new Date().toISOString() })
-  .eq('id', 1)
-  .select('id');
-assert.equal(ownSettingsErr, null);
-assert.equal((ownSettingsUp ?? []).length, 1);
-console.log('✓ 3. Live RLS policies verified across all 4 roles');
+try {
+  const { data: ownSettingsUp, error: ownSettingsErr } = await ownerClient
+    .from('owner_settings')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', 1)
+    .select('id');
+  assert.equal(ownSettingsErr, null);
+  assert.equal((ownSettingsUp ?? []).length, 1);
+} finally {
+  // Restore exact original owner_settings values
+  const restoreFields = { ...originalSettings };
+  delete restoreFields.id;
+  await ownerClient.from('owner_settings').update(restoreFields).eq('id', 1);
+}
+console.log('✓ 3. Live RLS policies verified across all 4 roles (owner_settings preserved)');
 
 const FARMER_ID = '00000000-0000-4000-8006-000000000001';
 const FIELD_ID = '00000000-0000-4000-8007-000000000001';
@@ -236,7 +255,39 @@ assert.equal(settlement.refund_paise, 50000);
 
 // Cleanup test rental & WhatsApp messages
 await managerClient.from('tool_rentals').delete().eq('id', rentalId);
-console.log('✓ 6. Live Small Tools Desk checkout, overlap guard & deposit settlement verified');
+
+// Also test calendar-day late fee calculation in Asia/Kolkata (due 2 days ago => late_days === 2)
+const { data: lateRental, error: lateInsErr } = await managerClient
+  .from('tool_rentals')
+  .insert({
+    tool_id: BS01,
+    farmer_id: FARMER_ID,
+    checked_out_at: new Date(Date.now() - 3 * 86400_000).toISOString(),
+    due_back_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
+    checkout_condition: 'Good - IST late day test',
+    daily_rate_paise: 30000,
+    deposit_paise: 100000,
+    late_fee_paise_per_day: 15000,
+    status: 'overdue',
+  })
+  .select('id')
+  .single();
+assert.equal(lateInsErr, null, lateInsErr?.message);
+
+const { data: lateSettlement, error: lateCiErr } = await managerClient.rpc('checkin_small_tool', {
+  p_rental_id: lateRental.id,
+  p_return_condition: 'Good',
+  p_damage_deduction_paise: 0,
+  p_mark_tool_damaged: false,
+});
+assert.equal(lateCiErr, null, lateCiErr?.message);
+assert.equal(lateSettlement.late_days, 2, `Expected 2 IST calendar days late, got ${lateSettlement.late_days}`);
+assert.equal(lateSettlement.rental_charge_paise, 30000);
+assert.equal(lateSettlement.late_charge_paise, 30000);
+assert.equal(lateSettlement.refund_paise, 40000);
+
+await managerClient.from('tool_rentals').delete().eq('id', lateRental.id);
+console.log('✓ 6. Live Small Tools Desk checkout, overlap guard & IST calendar late settlement verified');
 
 // 7. Fleet & Maintenance: breakdown alert (mechanic + waiting farmers) + service completion
 const CH02 = '00000000-0000-4000-8003-000000000022';

@@ -63,7 +63,10 @@ export function SchedulerPage() {
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   });
   const [durationHours, setDurationHours] = useState('3');
-  const [travelBufferMins, setTravelBufferMins] = useState('30');
+  const [travelBufferOverride, setTravelBufferOverride] = useState<string | null>(null);
+  const travelBufferMins =
+    travelBufferOverride ?? String(refQuery.data?.settings?.default_travel_buffer_minutes ?? 30);
+  const setTravelBufferMins = (val: string) => setTravelBufferOverride(val);
   const [overrideReason, setOverrideReason] = useState('');
   const [banner, setBanner] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
 

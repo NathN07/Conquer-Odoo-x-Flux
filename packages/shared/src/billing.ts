@@ -111,6 +111,67 @@ export interface ToolSettlementResult {
   balanceDuePaise: number;
 }
 
+const IST_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export function getIstCalendarDateUtcMs(dateInput: string | number | Date): number {
+  const parts = IST_DATE_FORMATTER.format(new Date(dateInput)).split('-');
+  return Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+}
+
+export function istCalendarDaysBetween(
+  startInput: string | number | Date,
+  endInput: string | number | Date,
+): number {
+  return Math.round(
+    (getIstCalendarDateUtcMs(endInput) - getIstCalendarDateUtcMs(startInput)) / 86_400_000,
+  );
+}
+
+export function calculateToolLateDaysIst(
+  dueBackAt: string | number | Date,
+  nowInput: string | number | Date,
+): number {
+  return Math.max(0, istCalendarDaysBetween(dueBackAt, nowInput));
+}
+
+export function calculateToolSettlementIst(input: {
+  checkedOutAt: string | number | Date;
+  dueBackAt: string | number | Date;
+  returnedAt: string | number | Date;
+  dailyRatePaise: number;
+  depositPaise: number;
+  lateFeePaisePerDay: number;
+  damageDeductionPaise: number;
+}): ToolSettlementResult {
+  const daysUsed = Math.max(1, istCalendarDaysBetween(input.checkedOutAt, input.returnedAt));
+  const expectedDays = Math.max(1, istCalendarDaysBetween(input.checkedOutAt, input.dueBackAt));
+  const lateDays = Math.max(0, istCalendarDaysBetween(input.dueBackAt, input.returnedAt));
+  const billedBaseDays = Math.max(1, Math.min(daysUsed, expectedDays));
+
+  const rentalChargePaise = billedBaseDays * input.dailyRatePaise;
+  const lateChargePaise = lateDays * input.lateFeePaisePerDay;
+  const damageDeductionPaise = Math.max(0, Math.round(input.damageDeductionPaise));
+  const totalChargesPaise = rentalChargePaise + lateChargePaise + damageDeductionPaise;
+
+  const refundPaise = Math.max(0, input.depositPaise - totalChargesPaise);
+  const balanceDuePaise = Math.max(0, totalChargesPaise - input.depositPaise);
+
+  return {
+    rentalChargePaise,
+    lateDays,
+    lateChargePaise,
+    damageDeductionPaise,
+    totalChargesPaise,
+    refundPaise,
+    balanceDuePaise,
+  };
+}
+
 /**
  * Itemises small-tool checkout settlement against the upfront deposit.
  * Late days are charged on their own; damage is deducted from deposit; remaining deposit is refunded
