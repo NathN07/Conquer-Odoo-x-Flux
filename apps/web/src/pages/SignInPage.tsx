@@ -40,12 +40,13 @@ export function SignInPage() {
   const [regPassword, setRegPassword] = useState('');
   const [regRole, setRegRole] = useState<'manager' | 'operator' | 'mechanic'>('operator');
 
-  // Farmer OTP state
+  // Farmer PIN state
   const [farmerPhone, setFarmerPhone] = useState('');
-  const [farmerOtp, setFarmerOtp] = useState('');
-  const [demoOtp, setDemoOtp] = useState<string | null>(null);
-  const [otpSent, setOtpSent] = useState(false);
-  const [farmerSessionToken, setFarmerSessionToken] = useState<string | null>(null);
+  const [farmerPin, setFarmerPin] = useState('');
+  const [farmerPinConfirm, setFarmerPinConfirm] = useState('');
+  const [farmerAuthMode, setFarmerAuthMode] = useState<'login' | 'register'>('login');
+  const [farmerFullName, setFarmerFullName] = useState('');
+  const [farmerAuthed, setFarmerAuthed] = useState(false);
   const [farmerName, setFarmerName] = useState('');
   const [farmerService, setFarmerService] = useState('tractor_rotavator');
   const [farmerCrop, setFarmerCrop] = useState('Soybean');
@@ -114,75 +115,104 @@ export function SignInPage() {
     setSubmitting(false);
   };
 
-  const handleRequestOtp = async (e: FormEvent) => {
+  const handleFarmerPinLogin = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
     setSubmitting(true);
     setError(null);
-    setNotice(null);
-    const { data, error: otpErr } = await supabase.rpc('request_farmer_otp', {
-      p_phone: farmerPhone.trim(),
+    const cleanPhone = farmerPhone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone) || !/^\d{6}$/.test(farmerPin)) {
+      setError('Enter a valid 10-digit mobile number and 6-digit PIN.');
+      setSubmitting(false);
+      return;
+    }
+    const { error: loginErr } = await supabase.auth.signInWithPassword({
+      email: `farmer_${cleanPhone}@farmer.dharti.internal`,
+      password: farmerPin,
     });
-    if (otpErr) {
-      setError(otpErr.message);
+    if (loginErr) {
+      setError('Wrong mobile number or PIN.');
     } else {
-      const payload = data as { demo_otp?: string | null } | null;
-      setDemoOtp(payload?.demo_otp ?? null);
-      setOtpSent(true);
-      setNotice(lang === 'hi' ? 'OTP भेजा गया।' : 'OTP requested.');
+      setFarmerAuthed(true);
     }
     setSubmitting(false);
   };
 
-  const handleVerifyOtp = async (e: FormEvent) => {
+  const handleFarmerPinRegister = async (e: FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
     setSubmitting(true);
     setError(null);
-    const { data, error: verErr } = await supabase.rpc('verify_farmer_otp', {
-      p_phone: farmerPhone.trim(),
-      p_otp: farmerOtp.trim(),
-    });
-    if (verErr) {
-      setError(verErr.message);
+    if (farmerPin !== farmerPinConfirm) {
+      setError('PINs do not match.');
       setSubmitting(false);
       return;
     }
-    const res = data as { session_token?: string; farmer?: { full_name?: string } } | null;
-    if (res?.session_token) {
-      setFarmerSessionToken(res.session_token);
-      setFarmerName(res.farmer?.full_name ?? '');
-      const { data: reqs } = await supabase.rpc('farmer_list_my_requests', {
-        p_session_token: res.session_token,
+    const { data, error: fnErr } = await supabase.functions.invoke('farmer-auth', {
+      body: {
+        action: 'register',
+        phone: farmerPhone,
+        pin: farmerPin,
+        full_name: farmerFullName,
+      },
+    });
+    if (fnErr || data?.error) {
+      setError(data?.error ?? fnErr?.message ?? 'Registration failed.');
+    } else {
+      setNotice('Account created! Signing you in...');
+      await supabase.auth.signInWithPassword({
+        email: data.email,
+        password: farmerPin,
       });
-      if (Array.isArray(reqs)) {
-        setFarmerRequests(reqs as Array<{ id: string; service_type: string; status: string; preferred_date: string }>);
-      }
+      setFarmerAuthed(true);
     }
     setSubmitting(false);
   };
 
   const handleFarmerBook = async (e: FormEvent) => {
     e.preventDefault();
-    if (!supabase || !farmerSessionToken) return;
+    if (!supabase || !farmerAuthed) return;
     setSubmitting(true);
     setError(null);
-    const { error: bookErr } = await supabase.rpc('farmer_create_booking_request', {
-      p_session_token: farmerSessionToken,
-      p_service_type: farmerService,
-      p_crop: farmerCrop.trim(),
-      p_preferred_date: farmerDate,
-      p_area_acres: Number(farmerAcres) || 1,
+    const { data: userData } = await supabase.auth.getUser();
+    const { data: farmerRow } = await supabase
+      .from('farmers')
+      .select('id, village_id')
+      .eq('user_id', userData.user?.id ?? '')
+      .maybeSingle();
+    if (!farmerRow) {
+      setError('Farmer profile not found.');
+      setSubmitting(false);
+      return;
+    }
+    const { error: bookErr } = await supabase.from('booking_requests').insert({
+      farmer_id: farmerRow.id,
+      village_id: farmerRow.village_id,
+      service_type: farmerService,
+      crop: farmerCrop.trim(),
+      requested_date: farmerDate,
+      preferred_time_slot: selectedSlot || null,
+      source: 'farmer_app',
+      status: 'new',
     });
     if (bookErr) {
       setError(bookErr.message);
     } else {
       setNotice(lang === 'hi' ? 'बुकिंग अनुरोध भेजा गया।' : 'Booking request submitted to staff inbox.');
-      const { data: reqs } = await supabase.rpc('farmer_list_my_requests', {
-        p_session_token: farmerSessionToken,
-      });
+      const { data: reqs } = await supabase
+        .from('booking_requests')
+        .select('id, service_type, status, requested_date')
+        .eq('farmer_id', farmerRow.id)
+        .order('created_at', { ascending: false });
       if (Array.isArray(reqs)) {
-        setFarmerRequests(reqs as Array<{ id: string; service_type: string; status: string; preferred_date: string }>);
+        setFarmerRequests(
+          reqs.map((r) => ({
+            id: r.id,
+            service_type: r.service_type,
+            status: r.status,
+            preferred_date: r.requested_date ?? '',
+          })),
+        );
       }
     }
     setSubmitting(false);
@@ -356,7 +386,7 @@ export function SignInPage() {
                 [
                   ['signin', lang === 'hi' ? 'स्टाफ साइन इन' : 'Staff Sign In'],
                   ['register', lang === 'hi' ? 'नया स्टाफ' : 'Request Access'],
-                  ['farmer', lang === 'hi' ? 'किसान OTP' : 'Farmer OTP'],
+                  ['farmer', lang === 'hi' ? 'किसान पिन' : 'Farmer PIN'],
                 ] as const
               ).map(([mode, label]) => (
                 <button
@@ -456,41 +486,72 @@ export function SignInPage() {
               </form>
             ) : null}
 
-            {cardMode === 'farmer' && !farmerSessionToken ? (
+            {cardMode === 'farmer' && !farmerAuthed ? (
               <div className="space-y-3">
-                <form onSubmit={(e) => void handleRequestOtp(e)} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      {lang === 'hi' ? 'किसान मोबाइल नंबर' : 'Farmer Phone Number'}
-                    </label>
-                    <Input required value={farmerPhone} onChange={(e) => setFarmerPhone(e.target.value)} placeholder="9826111001" />
-                  </div>
-                  <Button type="submit" size="sm" variant="secondary" className="w-full" disabled={submitting}>
-                    {lang === 'hi' ? 'OTP भेजें' : 'Send OTP'}
-                  </Button>
-                </form>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setFarmerAuthMode('login'); setError(null); }}
+                    className={`flex-1 rounded-lg py-1.5 text-xs font-bold border ${farmerAuthMode === 'login' ? 'bg-[#1B4D3E] text-white border-[#1B4D3E]' : 'border-[var(--border-subtle)]'}`}
+                  >
+                    {lang === 'hi' ? 'लॉगिन (PIN)' : 'Login with PIN'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setFarmerAuthMode('register'); setError(null); }}
+                    className={`flex-1 rounded-lg py-1.5 text-xs font-bold border ${farmerAuthMode === 'register' ? 'bg-[#1B4D3E] text-white border-[#1B4D3E]' : 'border-[var(--border-subtle)]'}`}
+                  >
+                    {lang === 'hi' ? 'नया किसान पंजीकरण' : 'New Farmer Register'}
+                  </button>
+                </div>
 
-                {demoOtp ? (
-                  <div className="rounded-xl bg-amber-50 dark:bg-amber-950/50 p-2.5 text-xs font-semibold text-amber-900 dark:text-amber-100">
-                    Demo OTP: <span className="font-mono">{demoOtp}</span>
-                  </div>
-                ) : null}
-
-                {otpSent ? (
-                  <form onSubmit={(e) => void handleVerifyOtp(e)} className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+                {farmerAuthMode === 'login' ? (
+                  <form onSubmit={(e) => void handleFarmerPinLogin(e)} className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold mb-1">Enter 6-digit OTP</label>
-                      <Input required value={farmerOtp} onChange={(e) => setFarmerOtp(e.target.value)} placeholder="123456" />
+                      <label className="block text-xs font-semibold mb-1">
+                        {lang === 'hi' ? 'मोबाइल नंबर (10 अंक)' : '10-digit Mobile Number'}
+                      </label>
+                      <Input required value={farmerPhone} onChange={(e) => setFarmerPhone(e.target.value)} placeholder="9826111001" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">
+                        {lang === 'hi' ? '6-अंकों का पिन' : '6-digit PIN'}
+                      </label>
+                      <Input type="password" inputMode="numeric" maxLength={6} required value={farmerPin} onChange={(e) => setFarmerPin(e.target.value)} placeholder="••••••" />
                     </div>
                     <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-                      {lang === 'hi' ? 'OTP सत्यापित करें' : 'Verify OTP'}
+                      {submitting ? '...' : lang === 'hi' ? 'किसान लॉगिन' : 'Farmer Sign In'}
                     </Button>
                   </form>
-                ) : null}
+                ) : (
+                  <form onSubmit={(e) => void handleFarmerPinRegister(e)} className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">{lang === 'hi' ? 'पूरा नाम' : 'Full Name'}</label>
+                      <Input required value={farmerFullName} onChange={(e) => setFarmerFullName(e.target.value)} placeholder="Ramesh Patidar" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">{lang === 'hi' ? 'मोबाइल नंबर (10 अंक)' : '10-digit Mobile Number'}</label>
+                      <Input required value={farmerPhone} onChange={(e) => setFarmerPhone(e.target.value)} placeholder="9826199999" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">{lang === 'hi' ? '6-अंकों का पिन' : '6-digit PIN'}</label>
+                        <Input type="password" inputMode="numeric" maxLength={6} required value={farmerPin} onChange={(e) => setFarmerPin(e.target.value)} placeholder="••••••" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">{lang === 'hi' ? 'पिन दोबारा डालें' : 'Confirm PIN'}</label>
+                        <Input type="password" inputMode="numeric" maxLength={6} required value={farmerPinConfirm} onChange={(e) => setFarmerPinConfirm(e.target.value)} placeholder="••••••" />
+                      </div>
+                    </div>
+                    <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+                      {submitting ? '...' : lang === 'hi' ? 'खाता बनाएं' : 'Create Farmer Account'}
+                    </Button>
+                  </form>
+                )}
               </div>
             ) : null}
 
-            {cardMode === 'farmer' && farmerSessionToken ? (
+            {cardMode === 'farmer' && farmerAuthed ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span>{farmerName || farmerPhone}</span>
@@ -498,9 +559,8 @@ export function SignInPage() {
                     type="button"
                     className="text-red-600 hover:underline"
                     onClick={() => {
-                      setFarmerSessionToken(null);
-                      setOtpSent(false);
-                      setDemoOtp(null);
+                      void supabase?.auth.signOut();
+                      setFarmerAuthed(false);
                     }}
                   >
                     Logout

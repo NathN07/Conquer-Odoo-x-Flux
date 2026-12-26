@@ -24,6 +24,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Badge, Button, GlassCard, SolidCard, StatePanel } from '../components/ui/primitives';
+import { LiveMapAndWeather } from '../components/LiveMapAndWeather';
 import { useI18n } from '../lib/i18n-context';
 import {
   fetchBillsAndPayments,
@@ -629,6 +630,8 @@ export function DashboardPage() {
           </div>
         )}
       </SolidCard>
+
+      <LiveMapAndWeather />
     </div>
   );
 }

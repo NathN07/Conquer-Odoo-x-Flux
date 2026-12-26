@@ -32,7 +32,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/', labelKey: 'navDashboard', icon: LayoutDashboard, roles: ['owner'] },
-  { to: '/manager', labelKey: 'navDashboard', icon: LayoutDashboard, roles: ['manager', 'staff'] },
+  { to: '/manager', labelKey: 'navManagerHome' as TranslationKey, icon: LayoutDashboard, roles: ['manager', 'staff'] },
   { to: '/inbox', labelKey: 'navInbox', icon: Inbox, roles: ['owner', 'manager', 'staff'] },
   { to: '/scheduler', labelKey: 'navScheduler', icon: CalendarClock, roles: ['owner', 'manager', 'staff'] },
   { to: '/job-card', labelKey: 'navJobCard', icon: ClipboardCheck, roles: ['owner', 'manager', 'staff', 'operator'] },

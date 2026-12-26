@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { SERVICE_CATALOG, formatInrFromPaise, type ServiceType } from '@dharti/shared';
 import { SignatureCanvas } from '../../src/components/SignatureCanvas';
 import {
@@ -25,6 +26,7 @@ import { supabase } from '../../src/lib/supabase';
 
 interface BookingDetail {
   id: string;
+  status?: string;
   operator_id: string;
   machine_id: string;
   service_type: ServiceType;
@@ -41,6 +43,66 @@ export default function MobileJobCardScreen() {
   const router = useRouter();
 
   const [booking, setBooking] = useState<BookingDetail | null>(null);
+  const [sharingLocation, setSharingLocation] = useState(false);
+
+  useEffect(() => {
+    if (!sharingLocation || !supabase || !booking || booking.status !== 'in_progress') return;
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+
+    const start = async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted' || cancelled) {
+        setSharingLocation(false);
+        return;
+      }
+      sub = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 10 },
+        async (pos) => {
+          if (!supabase || cancelled) return;
+          const { data: u } = await supabase.auth.getUser();
+          const { data: sp } = await supabase
+            .from('staff_profiles')
+            .select('id')
+            .eq('user_id', u.user?.id ?? '')
+            .maybeSingle();
+          if (!sp) return;
+          await supabase.from('operator_live_locations').upsert({
+            operator_id: sp.id,
+            booking_id: booking.id,
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            is_sharing: true,
+            updated_at: new Date().toISOString(),
+          });
+        },
+      );
+    };
+    void start();
+
+    return () => {
+      cancelled = true;
+      sub?.remove();
+      if (supabase) {
+        void supabase.auth.getUser().then(({ data: u }) => {
+          if (!u.user || !supabase) return;
+          void supabase
+            .from('staff_profiles')
+            .select('id')
+            .eq('user_id', u.user.id)
+            .maybeSingle()
+            .then(({ data: sp }) => {
+              if (sp && supabase) {
+                void supabase
+                  .from('operator_live_locations')
+                  .update({ is_sharing: false, updated_at: new Date().toISOString() })
+                  .eq('operator_id', sp.id);
+              }
+            });
+        });
+      }
+    };
+  }, [sharingLocation, booking]);
   const [loading, setLoading] = useState(true);
   const [hourStart, setHourStart] = useState('0');
   const [hourEnd, setHourEnd] = useState('0');
@@ -230,6 +292,13 @@ export default function MobileJobCardScreen() {
         </View>
 
         <View style={styles.twoCol}>
+        {booking?.status === 'in_progress' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={styles.label}>Share live location</Text>
+            <Switch value={sharingLocation} onValueChange={setSharingLocation} />
+          </View>
+        ) : null}
+
           <View style={styles.col}>
             <Text style={styles.label}>Actual Acres</Text>
             <TextInput

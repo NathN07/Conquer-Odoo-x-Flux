@@ -18,9 +18,11 @@ interface LiveOperatorLoc {
   lng: number;
   is_sharing: boolean;
   updated_at: string;
+  staff_profiles?: { full_name: string } | null;
 }
 
 const VILLAGE_PINS: Array<{ name: string; lat: number; lng: number }> = [
+  { name: 'Indore', lat: 22.7196, lng: 75.8577 },
   { name: 'Depalpur', lat: 22.851, lng: 75.541 },
   { name: 'Sanwer', lat: 22.971, lng: 75.826 },
   { name: 'Hatod', lat: 22.796, lng: 75.736 },
@@ -33,6 +35,11 @@ export function LiveMapAndWeather() {
   const mapRef = useRef<L.Map | null>(null);
   const opLayerRef = useRef<L.LayerGroup | null>(null);
   const [liveOps, setLiveOps] = useState<LiveOperatorLoc[]>([]);
+  const [weatherLoc, setWeatherLoc] = useState<{ name: string; lat: number; lng: number }>({
+    name: 'Indore',
+    lat: 22.7196,
+    lng: 75.8577,
+  });
   const [currentTemp, setCurrentTemp] = useState<number | null>(null);
   const [forecast, setForecast] = useState<WeatherDay[]>([]);
 
@@ -51,7 +58,8 @@ export function LiveMapAndWeather() {
         fillOpacity: 0.85,
       })
         .addTo(map)
-        .bindPopup(`<b>${v.name}</b>`);
+        .bindPopup(`<b>${v.name}</b>`)
+        .on('click', () => setWeatherLoc({ name: v.name, lat: v.lat, lng: v.lng }));
     });
 
     opLayerRef.current = L.layerGroup().addTo(map);
@@ -69,9 +77,9 @@ export function LiveMapAndWeather() {
       if (!supabase) return;
       const { data } = await supabase
         .from('operator_live_locations')
-        .select('operator_id, lat, lng, is_sharing, updated_at')
+        .select('operator_id, lat, lng, is_sharing, updated_at, staff_profiles(full_name)')
         .eq('is_sharing', true);
-      if (Array.isArray(data)) setLiveOps(data as LiveOperatorLoc[]);
+      if (Array.isArray(data)) setLiveOps(data as unknown as LiveOperatorLoc[]);
     };
     void loadOps();
 
@@ -94,7 +102,10 @@ export function LiveMapAndWeather() {
   useEffect(() => {
     if (!opLayerRef.current) return;
     opLayerRef.current.clearLayers();
+    const now = Date.now();
     liveOps.forEach((op) => {
+      const opName = op.staff_profiles?.full_name ?? 'Operator';
+      const isStale = now - new Date(op.updated_at).getTime() > 2 * 60 * 1000;
       const updatedIst = new Date(op.updated_at).toLocaleTimeString('en-IN', {
         timeZone: 'Asia/Kolkata',
         hour: '2-digit',
@@ -102,18 +113,21 @@ export function LiveMapAndWeather() {
       });
       L.circleMarker([op.lat, op.lng], {
         radius: 9,
-        color: '#D97706',
-        fillColor: '#F59E0B',
+        color: isStale ? '#9CA3AF' : '#D97706',
+        fillColor: isStale ? '#D1D5DB' : '#F59E0B',
         fillOpacity: 0.95,
       })
         .addTo(opLayerRef.current!)
-        .bindPopup(`<b>Live Operator</b><br/>Updated: ${updatedIst} IST`);
+        .bindPopup(
+          `<b>${opName}</b><br/>Updated: ${updatedIst} IST${isStale ? ' <span style="color:#b91c1c">(Stale)</span>' : ''}`,
+        )
+        .on('click', () => setWeatherLoc({ name: `${opName} (Live)`, lat: op.lat, lng: op.lng }));
     });
   }, [liveOps]);
 
   useEffect(() => {
     fetch(
-      'https://api.open-meteo.com/v1/forecast?latitude=22.7196&longitude=75.8577&current_weather=true&daily=precipitation_sum,temperature_2m_max&forecast_days=5&timezone=Asia/Kolkata',
+      `https://api.open-meteo.com/v1/forecast?latitude=${weatherLoc.lat}&longitude=${weatherLoc.lng}&current_weather=true&daily=precipitation_sum,temperature_2m_max&forecast_days=5&timezone=Asia/Kolkata`,
     )
       .then((r) => r.json())
       .then((d) => {
@@ -130,7 +144,7 @@ export function LiveMapAndWeather() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [weatherLoc]);
 
   const rainAlertDay = forecast.find((d) => d.rainMm >= 5);
 
@@ -153,7 +167,7 @@ export function LiveMapAndWeather() {
         <div className="flex items-center justify-between">
           <h2 className="text-base font-extrabold flex items-center gap-2">
             <Sun className="h-4 w-4 text-[#D97706]" />
-            {lang === 'hi' ? 'मौसम पूर्वानुमान (5 दिन)' : '5-Day Weather (Open-Meteo)'}
+            {lang === 'hi' ? `मौसम (${weatherLoc.name})` : `5-Day Weather · ${weatherLoc.name}`}
           </h2>
           {currentTemp !== null ? (
             <span className="text-sm font-black">{currentTemp}°C</span>
