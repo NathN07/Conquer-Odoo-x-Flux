@@ -314,6 +314,7 @@ assert.equal(srvErr, null, srvErr?.message);
 
 // Cleanup test breakdown & maintenance log
 await ownerClient.from('breakdowns').delete().eq('id', bdRes.breakdown_id);
+await ownerClient.from('maintenance_logs').delete().eq('notes', 'Belt replaced in live test');
 console.log('✓ 7. Live Breakdown alert (mechanic + waiting farmers) & Mechanic repair verified');
 
 // 8. Operator mobile end-to-end flow: photo upload (upsert twice), job card upsert,

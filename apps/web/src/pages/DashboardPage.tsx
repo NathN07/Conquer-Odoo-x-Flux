@@ -326,7 +326,7 @@ export function DashboardPage() {
           <div className="flex flex-col items-start sm:items-end gap-3">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-[#FDE68A]">
-                {lang === 'hi' ? 'कुल बकाया (बाकी पैसे)' : 'Total Money Owed'}
+                {lang === 'hi' ? 'कुल बकाया (अब तक)' : 'Total Money Owed (All-Time)'}
               </div>
               <div className="text-4xl sm:text-5xl font-black tracking-tight text-white">
                 {formatInrFromPaise(analytics.totalDuesPaise)}
@@ -424,7 +424,7 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 className="text-sm font-bold flex items-center gap-2">
             <Tractor className="h-4 w-4 text-[#1B4D3E]" />
-            {lang === 'hi' ? 'फ्लीट स्थिति' : 'Fleet Status Strip'}
+            {lang === 'hi' ? 'मशीनें' : 'Machines'}
           </h3>
           <span className="text-xs text-[var(--text-muted)]">
             {analytics.idleCount} {lang === 'hi' ? 'खाली' : 'free'} ·{' '}
