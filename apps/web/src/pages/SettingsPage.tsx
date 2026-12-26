@@ -174,7 +174,7 @@ export function SettingsPage() {
       <StatePanel
         kind="empty"
         title="Connect Supabase to edit Owner Settings"
-        message="Rates and demo assumptions (reaper rate, operator pay, group discount, late fee, stuck-time %) are stored in owner_settings with owner-only RLS update."
+        message="Rates and defaults (reaper rate, operator pay, group discount, late fee, stuck-time %) are editable by the owner."
       />
     );
   }

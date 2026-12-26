@@ -164,7 +164,7 @@ export function BillingPage() {
             Every bill comes from a confirmed job card, carries 0% GST, and updates live when cash/UPI/mandi payments arrive.
           </p>
         </div>
-        <Badge tone="mint">0% GST · Integer Paise</Badge>
+        <Badge tone="mint">No GST on Farm Hire</Badge>
       </div>
 
       {notice ? (

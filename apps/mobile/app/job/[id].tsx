@@ -157,16 +157,16 @@ export default function MobileJobCardScreen() {
       Alert.alert(
         'Job Submitted',
         outcome === 'billed'
-          ? 'Job confirmed & 0% GST bill generated via RPC.'
-          : 'Job saved & sent for Manager Review (stuck/dispute).',
+          ? 'Job confirmed & bill generated (no GST).'
+          : 'Job saved & sent for Manager Review.',
         [{ text: 'Done', onPress: () => router.back() }],
       );
     } catch (err) {
       if (isRealNetworkError(err)) {
         enqueueOfflineJob(payload);
         Alert.alert(
-          'No Network Connection — Queued Locally',
-          'Could not reach server; job card was safely saved in SQLite offline queue.',
+          'No Network Connection — Saved Offline',
+          'Could not reach server; job card was safely saved on this phone.',
           [{ text: 'OK', onPress: () => router.back() }],
         );
       } else {
@@ -334,7 +334,7 @@ export default function MobileJobCardScreen() {
       </Pressable>
 
       <Pressable style={styles.amberBtn} onPress={() => void handleSubmit(true)}>
-        <Text style={styles.primaryBtnText}>Save Offline to SQLite Queue</Text>
+        <Text style={styles.primaryBtnText}>Save Offline (No Signal)</Text>
       </Pressable>
     </ScrollView>
   );
