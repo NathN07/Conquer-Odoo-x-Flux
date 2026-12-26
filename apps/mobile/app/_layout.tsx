@@ -13,7 +13,8 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: '#F2FBF7' },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Dharti Operator | धरती' }} />
+        <Stack.Screen name="index" options={{ title: 'Dharti | धरती कृषि रेंटल्स' }} />
+        <Stack.Screen name="farmer/index" options={{ title: 'किसान सेवा | Farmer Portal' }} />
         <Stack.Screen name="job/[id]" options={{ title: 'Field Job Card | जॉब कार्ड' }} />
       </Stack>
     </>

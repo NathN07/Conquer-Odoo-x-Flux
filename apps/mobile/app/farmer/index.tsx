@@ -1,0 +1,697 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import {
+  SERVICE_CATALOG,
+  convertToAcres,
+  type AreaUnit,
+  type CropType,
+  type ServiceType,
+} from '@dharti/shared';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from '../../src/lib/supabase';
+
+interface VillageOption {
+  id: string;
+  district_id: string;
+  name_en: string;
+  name_hi: string;
+  districts?: { bigha_to_acre_factor: number } | null;
+}
+
+interface FarmerProfile {
+  id: string;
+  full_name: string;
+  phone: string;
+  village_id: string;
+}
+
+interface FieldOption {
+  id: string;
+  name_label: string;
+  area_acres: number;
+  original_area_value: number;
+  original_area_unit: AreaUnit;
+  crop: CropType;
+}
+
+interface FarmerRequestRow {
+  id: string;
+  service_type: ServiceType;
+  requested_date: string;
+  crop: CropType;
+  computed_acres: number | null;
+  original_area_value: number | null;
+  original_area_unit: AreaUnit | null;
+  status: string;
+  created_at: string;
+}
+
+export default function FarmerPortalScreen() {
+  const router = useRouter();
+  const [lang, setLang] = useState<'hi' | 'en'>('hi');
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // OTP Login state
+  const [phone, setPhone] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [demoOtp, setDemoOtp] = useState<string | null>(null);
+  const [otpInput, setOtpInput] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  // Farmer data state
+  const [farmer, setFarmer] = useState<FarmerProfile | null>(null);
+  const [villages, setVillages] = useState<VillageOption[]>([]);
+  const [fields, setFields] = useState<FieldOption[]>([]);
+  const [requests, setRequests] = useState<FarmerRequestRow[]>([]);
+  const [tab, setTab] = useState<'book' | 'requests'>('book');
+
+  // New farmer onboarding (asked only once)
+  const [newName, setNewName] = useState('');
+  const [newVillageId, setNewVillageId] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Self-booking form
+  const [serviceType, setServiceType] = useState<ServiceType>('tractor_rotavator');
+  const [selectedFieldId, setSelectedFieldId] = useState('');
+  const [addingField, setAddingField] = useState(false);
+  const [newFieldLabel, setNewFieldLabel] = useState('');
+  const [areaValue, setAreaValue] = useState('4');
+  const [areaUnit, setAreaUnit] = useState<AreaUnit>('bigha');
+  const [crop, setCrop] = useState<CropType>('soybean');
+  const [preferredDate, setPreferredDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  });
+  const [submittingReq, setSubmittingReq] = useState(false);
+
+  const loadFarmerData = useCallback(async (uid: string) => {
+    if (!supabase) return;
+    setLoading(true);
+    const [vilRes, fRes] = await Promise.all([
+      supabase.from('villages').select('id, district_id, name_en, name_hi, districts(bigha_to_acre_factor)').order('name_en'),
+      supabase.from('farmers').select('id, full_name, phone, village_id').eq('user_id', uid).maybeSingle(),
+    ]);
+    if (vilRes.data) setVillages(vilRes.data as unknown as VillageOption[]);
+
+    const profile = (fRes.data as FarmerProfile | null) ?? null;
+    setFarmer(profile);
+
+    if (profile) {
+      const [fldRes, reqRes] = await Promise.all([
+        supabase.from('fields').select('*').eq('farmer_id', profile.id).order('name_label'),
+        supabase
+          .from('booking_requests')
+          .select('id, service_type, requested_date, crop, computed_acres, original_area_value, original_area_unit, status, created_at')
+          .eq('farmer_id', profile.id)
+          .order('created_at', { ascending: false }),
+      ]);
+      const loadedFields = (fldRes.data ?? []) as FieldOption[];
+      setFields(loadedFields);
+      if (loadedFields.length > 0 && !selectedFieldId) {
+        setSelectedFieldId(loadedFields[0]!.id);
+      } else if (loadedFields.length === 0) {
+        setAddingField(true);
+      }
+      setRequests((reqRes.data ?? []) as FarmerRequestRow[]);
+    }
+    setLoading(false);
+  }, [selectedFieldId]);
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    void supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (data.session) {
+        void loadFarmerData(data.session.user.id);
+      } else {
+        setLoading(false);
+      }
+    });
+  }, [loadFarmerData]);
+
+  const handleRequestOtp = async () => {
+    if (!supabase) return;
+    setAuthBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('request_farmer_otp', { p_phone: phone.trim() });
+      if (error) throw error;
+      const res = data as { demo_otp?: string };
+      setOtpSent(true);
+      setDemoOtp(res.demo_otp ?? null);
+    } catch (err) {
+      Alert.alert('OTP Error', (err as { message?: string }).message ?? 'Could not send OTP');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!supabase) return;
+    setAuthBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('verify_farmer_otp', {
+        p_phone: phone.trim(),
+        p_otp: otpInput.trim(),
+      });
+      if (error) throw error;
+      const res = data as { email: string; temp_password: string };
+      const { data: authData, error: signErr } = await supabase.auth.signInWithPassword({
+        email: res.email,
+        password: res.temp_password,
+      });
+      if (signErr) throw signErr;
+      setSession(authData.session);
+      if (authData.session) {
+        await loadFarmerData(authData.session.user.id);
+      }
+    } catch (err) {
+      Alert.alert('Verification Failed', (err as { message?: string }).message ?? 'Invalid OTP');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSaveNewFarmer = async () => {
+    if (!supabase || !session) return;
+    if (!newName.trim() || !newVillageId) {
+      Alert.alert('Missing Info', lang === 'hi' ? 'अपना नाम और गाँव चुनें।' : 'Enter your name and village.');
+      return;
+    }
+    setSavingProfile(true);
+    const cleanPhone = phone.trim().replace(/^\+91/, '') || session.user.email?.replace('farmer_', '').split('@')[0] || '';
+    const { error } = await supabase.from('farmers').insert({
+      user_id: session.user.id,
+      full_name: newName.trim(),
+      phone: cleanPhone,
+      village_id: newVillageId,
+      preferred_language: lang,
+    });
+    setSavingProfile(false);
+    if (error) {
+      Alert.alert('Error', error.message);
+      return;
+    }
+    await loadFarmerData(session.user.id);
+  };
+
+  const handleSubmitBookingRequest = async () => {
+    if (!supabase || !farmer) return;
+    setSubmittingReq(true);
+    try {
+      let fieldId = selectedFieldId;
+      let acres = 0;
+      let origVal = Number(areaValue);
+      let origUnit: AreaUnit = areaUnit;
+
+      if (addingField || fields.length === 0) {
+        const village = villages.find((v) => v.id === farmer.village_id);
+        const factor = Number(village?.districts?.bigha_to_acre_factor ?? 0.625);
+        acres = convertToAcres(origVal, origUnit, factor);
+        const { data: newFld, error: fldErr } = await supabase
+          .from('fields')
+          .insert({
+            farmer_id: farmer.id,
+            village_id: farmer.village_id,
+            name_label: newFieldLabel.trim() || `${farmer.full_name} खेत`,
+            area_acres: acres,
+            original_area_value: origVal,
+            original_area_unit: origUnit,
+            crop,
+          })
+          .select()
+          .single();
+        if (fldErr) throw fldErr;
+        fieldId = newFld.id;
+      } else {
+        const chosen = fields.find((f) => f.id === selectedFieldId);
+        if (!chosen) throw new Error('Select a field');
+        acres = Number(chosen.area_acres);
+        origVal = Number(chosen.original_area_value);
+        origUnit = chosen.original_area_unit;
+      }
+
+      const { error: reqErr } = await supabase.from('booking_requests').insert({
+        farmer_id: farmer.id,
+        field_id: fieldId,
+        village_id: farmer.village_id,
+        source: 'farmer_app',
+        caller_name: farmer.full_name,
+        caller_phone: farmer.phone,
+        service_type: serviceType,
+        requested_date: preferredDate,
+        crop,
+        crop_urgency: 1,
+        original_area_value: origVal,
+        original_area_unit: origUnit,
+        computed_acres: acres,
+        notes: 'Submitted by farmer via Dharti mobile app',
+        status: 'new',
+      });
+      if (reqErr) throw reqErr;
+
+      Alert.alert(
+        lang === 'hi' ? 'अनुरोध भेजा गया' : 'Request Sent',
+        lang === 'hi'
+          ? 'आपका अनुरोध कतार में जोड़ दिया गया है। स्टाफ जल्द ही मशीन तय करेगा।'
+          : 'Your request is in the queue. Staff will confirm your machine slot soon.',
+      );
+      setAddingField(false);
+      setTab('requests');
+      if (session) await loadFarmerData(session.user.id);
+    } catch (err) {
+      Alert.alert('Error', (err as { message?: string }).message ?? 'Could not submit request');
+    } finally {
+      setSubmittingReq(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (supabase) await supabase.auth.signOut();
+    setSession(null);
+    setFarmer(null);
+    router.replace('/');
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color="#1B4D3E" />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={loading}
+          onRefresh={() => {
+            if (session) void loadFarmerData(session.user.id);
+          }}
+        />
+      }
+    >
+      <View style={styles.topRow}>
+        <Pressable
+          style={styles.secondaryBtn}
+          onPress={() => setLang((p) => (p === 'hi' ? 'en' : 'hi'))}
+        >
+          <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'English' : 'हिंदी'}</Text>
+        </Pressable>
+        {session ? (
+          <Pressable style={styles.secondaryBtn} onPress={() => void handleSignOut()}>
+            <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'बाहर निकलें' : 'Sign Out'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {!session ? (
+        <View style={styles.card}>
+          <Text style={styles.title}>
+            {lang === 'hi' ? 'किसान मोबाइल लॉगिन' : 'Farmer Phone Login'}
+          </Text>
+          <Text style={styles.muted}>
+            {lang === 'hi'
+              ? 'अपना 10 अंकों का मोबाइल नंबर डालें और OTP से सत्यापित करें।'
+              : 'Enter your 10-digit mobile number to verify with OTP.'}
+          </Text>
+          <TextInput
+            style={styles.input}
+            keyboardType="phone-pad"
+            maxLength={10}
+            placeholder="9826111001"
+            value={phone}
+            onChangeText={setPhone}
+          />
+          <Pressable
+            style={styles.primaryBtn}
+            onPress={() => void handleRequestOtp()}
+            disabled={authBusy}
+          >
+            <Text style={styles.primaryBtnText}>
+              {otpSent
+                ? lang === 'hi'
+                  ? 'OTP दोबारा भेजें'
+                  : 'Resend OTP'
+                : lang === 'hi'
+                  ? 'OTP भेजें'
+                  : 'Send OTP'}
+            </Text>
+          </Pressable>
+
+          {otpSent ? (
+            <>
+              {demoOtp ? (
+                <View style={styles.demoBanner}>
+                  <Text style={styles.demoText}>
+                    DEMO MODE ONLY — OTP: {demoOtp} (10 min valid)
+                  </Text>
+                </View>
+              ) : null}
+              <TextInput
+                style={[styles.input, { textAlign: 'center', letterSpacing: 6, fontSize: 22 }]}
+                keyboardType="number-pad"
+                maxLength={4}
+                placeholder="4-digit OTP"
+                value={otpInput}
+                onChangeText={setOtpInput}
+              />
+              <Pressable
+                style={styles.amberBtn}
+                onPress={() => void handleVerifyOtp()}
+                disabled={authBusy}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {lang === 'hi' ? 'OTP सत्यापित करें' : 'Verify OTP'}
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
+        </View>
+      ) : !farmer ? (
+        <View style={styles.card}>
+          <Text style={styles.title}>
+            {lang === 'hi' ? 'आपका विवरण (सिर्फ एक बार)' : 'Your Details (Asked Only Once)'}
+          </Text>
+          <Text style={styles.label}>{lang === 'hi' ? 'पूरा नाम *' : 'Full Name *'}</Text>
+          <TextInput style={styles.input} value={newName} onChangeText={setNewName} />
+
+          <Text style={styles.label}>{lang === 'hi' ? 'गाँव चुनें *' : 'Select Village *'}</Text>
+          <View style={styles.chipWrap}>
+            {villages.slice(0, 12).map((v) => (
+              <Pressable
+                key={v.id}
+                style={[styles.chip, newVillageId === v.id && styles.chipActive]}
+                onPress={() => setNewVillageId(v.id)}
+              >
+                <Text style={[styles.chipText, newVillageId === v.id && styles.chipTextActive]}>
+                  {lang === 'hi' ? v.name_hi : v.name_en}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Pressable
+            style={styles.primaryBtn}
+            onPress={() => void handleSaveNewFarmer()}
+            disabled={savingProfile}
+          >
+            <Text style={styles.primaryBtnText}>
+              {lang === 'hi' ? 'सहेजें और आगे बढ़ें' : 'Save & Continue'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.title}>
+              {lang === 'hi' ? `नमस्ते, ${farmer.full_name} जी` : `Welcome, ${farmer.full_name}`}
+            </Text>
+            <View style={styles.twoCol}>
+              <Pressable
+                style={[styles.tabBtn, tab === 'book' && styles.tabBtnActive]}
+                onPress={() => setTab('book')}
+              >
+                <Text style={[styles.tabText, tab === 'book' && styles.tabTextActive]}>
+                  {lang === 'hi' ? 'मशीन बुक करें' : 'Book Machine'}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.tabBtn, tab === 'requests' && styles.tabBtnActive]}
+                onPress={() => setTab('requests')}
+              >
+                <Text style={[styles.tabText, tab === 'requests' && styles.tabTextActive]}>
+                  {lang === 'hi' ? `मेरे अनुरोध (${requests.length})` : `My Requests (${requests.length})`}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {tab === 'book' ? (
+            <View style={styles.card}>
+              <Text style={styles.label}>{lang === 'hi' ? '1. सेवा चुनें' : '1. Select Service'}</Text>
+              <View style={styles.chipWrap}>
+                {(Object.keys(SERVICE_CATALOG) as ServiceType[]).map((key) => (
+                  <Pressable
+                    key={key}
+                    style={[styles.chip, serviceType === key && styles.chipActive]}
+                    onPress={() => setServiceType(key)}
+                  >
+                    <Text style={[styles.chipText, serviceType === key && styles.chipTextActive]}>
+                      {lang === 'hi' ? SERVICE_CATALOG[key].labelHi : SERVICE_CATALOG[key].labelEn}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={styles.label}>{lang === 'hi' ? '2. खेत चुनें' : '2. Select Field'}</Text>
+              {fields.length > 0 && !addingField ? (
+                <>
+                  <View style={styles.chipWrap}>
+                    {fields.map((f) => (
+                      <Pressable
+                        key={f.id}
+                        style={[styles.chip, selectedFieldId === f.id && styles.chipActive]}
+                        onPress={() => setSelectedFieldId(f.id)}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            selectedFieldId === f.id && styles.chipTextActive,
+                          ]}
+                        >
+                          {f.name_label} ({f.area_acres} ac)
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Pressable onPress={() => setAddingField(true)}>
+                    <Text style={styles.linkText}>
+                      + {lang === 'hi' ? 'नया खेत जोड़ें' : 'Add New Field'}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
+                <View style={{ gap: 8 }}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder={lang === 'hi' ? 'खेत का नाम (जैसे: नाला वाला खेत)' : 'Field name'}
+                    value={newFieldLabel}
+                    onChangeText={setNewFieldLabel}
+                  />
+                  <View style={styles.twoCol}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      keyboardType="decimal-pad"
+                      value={areaValue}
+                      onChangeText={setAreaValue}
+                    />
+                    <Pressable
+                      style={[styles.secondaryBtn, { minWidth: 96 }]}
+                      onPress={() => setAreaUnit((u) => (u === 'bigha' ? 'acre' : 'bigha'))}
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        {areaUnit === 'bigha'
+                          ? lang === 'hi'
+                            ? 'बीघा'
+                            : 'Bigha'
+                          : lang === 'hi'
+                            ? 'एकड़'
+                            : 'Acre'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              <Text style={styles.label}>{lang === 'hi' ? '3. फसल' : '3. Crop'}</Text>
+              <View style={styles.chipWrap}>
+                {(['soybean', 'wheat', 'other'] as CropType[]).map((c) => (
+                  <Pressable
+                    key={c}
+                    style={[styles.chip, crop === c && styles.chipActive]}
+                    onPress={() => setCrop(c)}
+                  >
+                    <Text style={[styles.chipText, crop === c && styles.chipTextActive]}>
+                      {c === 'soybean'
+                        ? lang === 'hi'
+                          ? 'सोयाबीन'
+                          : 'Soybean'
+                        : c === 'wheat'
+                          ? lang === 'hi'
+                            ? 'गेहूँ'
+                            : 'Wheat'
+                          : lang === 'hi'
+                            ? 'अन्य'
+                            : 'Other'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={styles.label}>
+                {lang === 'hi' ? '4. पसंदीदा तारीख (YYYY-MM-DD)' : '4. Preferred Date'}
+              </Text>
+              <TextInput style={styles.input} value={preferredDate} onChangeText={setPreferredDate} />
+
+              <Pressable
+                style={styles.primaryBtn}
+                onPress={() => void handleSubmitBookingRequest()}
+                disabled={submittingReq}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {submittingReq
+                    ? '...'
+                    : lang === 'hi'
+                      ? 'बुकिंग अनुरोध भेजें'
+                      : 'Submit Booking Request'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={{ gap: 10 }}>
+              {requests.length === 0 ? (
+                <View style={styles.card}>
+                  <Text style={styles.muted}>
+                    {lang === 'hi' ? 'अभी कोई अनुरोध नहीं है।' : 'No booking requests yet.'}
+                  </Text>
+                </View>
+              ) : (
+                requests.map((r) => (
+                  <View key={r.id} style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.rateText}>
+                        {lang === 'hi'
+                          ? SERVICE_CATALOG[r.service_type].labelHi
+                          : SERVICE_CATALOG[r.service_type].labelEn}
+                      </Text>
+                      <Text style={styles.statusBadge}>{r.status.toUpperCase()}</Text>
+                    </View>
+                    <Text style={styles.muted}>
+                      {r.requested_date} · {r.computed_acres ?? '-'} acres ({r.crop})
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, gap: 14, paddingBottom: 40 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 2,
+    borderColor: '#1B4D3E',
+    gap: 10,
+  },
+  title: { fontSize: 20, fontWeight: '800', color: '#091712' },
+  muted: { fontSize: 14, color: '#456257' },
+  label: { fontSize: 14, fontWeight: '700', color: '#091712', marginTop: 4 },
+  input: {
+    minHeight: 50,
+    borderWidth: 2,
+    borderColor: '#1B4D3E',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    fontWeight: '700',
+    backgroundColor: '#FFFFFF',
+    color: '#091712',
+  },
+  primaryBtn: {
+    minHeight: 54,
+    borderRadius: 14,
+    backgroundColor: '#1B4D3E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amberBtn: {
+    minHeight: 54,
+    borderRadius: 14,
+    backgroundColor: '#D97706',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  secondaryBtn: {
+    minHeight: 46,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#1B4D3E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnText: { color: '#1B4D3E', fontWeight: '700', fontSize: 14 },
+  demoBanner: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+    borderWidth: 2,
+    borderRadius: 12,
+    padding: 12,
+  },
+  demoText: { color: '#78350F', fontWeight: '800', textAlign: 'center', fontSize: 15 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#CFE2D8',
+    backgroundColor: '#F2FBF7',
+  },
+  chipActive: { backgroundColor: '#1B4D3E', borderColor: '#1B4D3E' },
+  chipText: { fontSize: 14, fontWeight: '700', color: '#091712' },
+  chipTextActive: { color: '#FFFFFF' },
+  twoCol: { flexDirection: 'row', gap: 10 },
+  tabBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#1B4D3E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBtnActive: { backgroundColor: '#1B4D3E' },
+  tabText: { fontWeight: '800', color: '#1B4D3E' },
+  tabTextActive: { color: '#FFFFFF' },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rateText: { fontSize: 16, fontWeight: '800', color: '#1B4D3E' },
+  statusBadge: {
+    backgroundColor: '#E2F5EC',
+    color: '#143B2F',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    fontWeight: '800',
+    fontSize: 12,
+  },
+  linkText: { color: '#1B4D3E', fontWeight: '800', fontSize: 14, paddingVertical: 4 },
+});

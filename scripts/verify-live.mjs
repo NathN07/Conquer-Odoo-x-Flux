@@ -452,3 +452,113 @@ try {
     .update({ current_engine_hours: 640.0 })
     .eq('id', TR04);
 }
+
+// 9. Farmer Self-Booking live OTP, RLS isolation, and 'farmer_app' request flow
+const TEST_FARMER_PHONE = '9826990001';
+const { data: otpReq, error: otpReqErr } = await anonClient.rpc('request_farmer_otp', {
+  p_phone: TEST_FARMER_PHONE,
+});
+assert.equal(otpReqErr, null, otpReqErr?.message);
+assert.ok(otpReq?.demo_otp, 'Expected demo_otp in demo mode');
+
+// Wrong OTP must fail
+const { error: badOtpErr } = await anonClient.rpc('verify_farmer_otp', {
+  p_phone: TEST_FARMER_PHONE,
+  p_otp: '0000',
+});
+assert.ok(badOtpErr, 'Wrong OTP must be rejected');
+
+// Valid OTP must succeed and mint a real Supabase Auth session
+const { data: otpVer, error: otpVerErr } = await anonClient.rpc('verify_farmer_otp', {
+  p_phone: TEST_FARMER_PHONE,
+  p_otp: otpReq.demo_otp,
+});
+assert.equal(otpVerErr, null, otpVerErr?.message);
+assert.equal(otpVer.verified, true);
+
+const farmerClient = createClient(url, key, { auth: { persistSession: false } });
+const { data: fAuth, error: fSignErr } = await farmerClient.auth.signInWithPassword({
+  email: otpVer.email,
+  password: otpVer.temp_password,
+});
+assert.equal(fSignErr, null, fSignErr?.message);
+
+// Farmer must see 0 staff/business rows
+for (const tbl of ['staff_profiles', 'machines', 'bookings', 'bills', 'owner_settings']) {
+  const { data: rows } = await farmerClient.from(tbl).select('*');
+  assert.equal((rows ?? []).length, 0, `Farmer must see 0 rows in ${tbl}`);
+}
+
+let testFarmerId = null;
+try {
+  const { data: fRow, error: fInsErr } = await farmerClient
+    .from('farmers')
+    .insert({
+      user_id: fAuth.user.id,
+      full_name: 'Live Test Kisan',
+      phone: TEST_FARMER_PHONE,
+      village_id: VILLAGE_ID,
+      preferred_language: 'hi',
+    })
+    .select('id')
+    .single();
+  assert.equal(fInsErr, null, fInsErr?.message);
+  testFarmerId = fRow.id;
+
+  const { data: fldRow, error: fldInsErr } = await farmerClient
+    .from('fields')
+    .insert({
+      farmer_id: testFarmerId,
+      village_id: VILLAGE_ID,
+      name_label: 'Test Kisan Plot',
+      area_acres: 2.5,
+      original_area_value: 4,
+      original_area_unit: 'bigha',
+      crop: 'soybean',
+    })
+    .select('id')
+    .single();
+  assert.equal(fldInsErr, null, fldInsErr?.message);
+
+  // Farmer CANNOT insert source = 'call'
+  const { error: badSourceErr } = await farmerClient.from('booking_requests').insert({
+    farmer_id: testFarmerId,
+    field_id: fldRow.id,
+    village_id: VILLAGE_ID,
+    source: 'call',
+    caller_name: 'Live Test Kisan',
+    caller_phone: TEST_FARMER_PHONE,
+    service_type: 'tractor_rotavator',
+  });
+  assert.equal(badSourceErr?.code, '42501', 'Farmer must only insert source = farmer_app');
+
+  // Farmer CAN insert source = 'farmer_app'
+  const { data: reqRow, error: reqInsErr } = await farmerClient
+    .from('booking_requests')
+    .insert({
+      farmer_id: testFarmerId,
+      field_id: fldRow.id,
+      village_id: VILLAGE_ID,
+      source: 'farmer_app',
+      caller_name: 'Live Test Kisan',
+      caller_phone: TEST_FARMER_PHONE,
+      service_type: 'tractor_rotavator',
+      computed_acres: 2.5,
+      status: 'new',
+    })
+    .select('id')
+    .single();
+  assert.equal(reqInsErr, null, reqInsErr?.message);
+
+  // Farmer sees ONLY their own 1 request, not seeded staff requests
+  const { data: myReqs } = await farmerClient.from('booking_requests').select('id');
+  assert.equal((myReqs ?? []).length, 1);
+  assert.equal(myReqs[0].id, reqRow.id);
+
+  await managerClient.from('booking_requests').delete().eq('id', reqRow.id);
+  console.log('✓ 9. Live Farmer Self-Booking OTP, strict RLS & farmer_app queue verified');
+} finally {
+  if (testFarmerId) {
+    await managerClient.from('farmers').delete().eq('id', testFarmerId);
+  }
+}

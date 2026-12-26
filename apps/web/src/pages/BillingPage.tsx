@@ -318,8 +318,13 @@ export function BillingPage() {
                     <div className="text-xs text-[var(--text-muted)]">{b.villages?.name_en}</div>
                   </td>
                   <td className="py-3 pr-3">
-                    {b.billable_quantity} {b.rate_unit === 'per_hour' ? 'hr' : 'ac'} ×{' '}
-                    {formatInrFromPaise(b.rate_paise)}
+                    <div>
+                      {b.billable_quantity} {b.rate_unit === 'per_hour' ? 'hr' : 'ac'} ×{' '}
+                      {formatInrFromPaise(b.rate_paise)}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      Gross: {formatInrFromPaise(b.gross_amount_paise)}
+                    </div>
                   </td>
                   <td className="py-3 pr-3 text-xs">
                     {b.stuck_deduction_paise > 0

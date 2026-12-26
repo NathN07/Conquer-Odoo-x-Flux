@@ -37,6 +37,7 @@ interface AssignedBooking {
 export default function OperatorHomeScreen() {
   const router = useRouter();
   const [lang, setLang] = useState<'en' | 'hi'>('hi');
+  const [showStaffLogin, setShowStaffLogin] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [email, setEmail] = useState('operator@dharti-demo.com');
@@ -165,41 +166,98 @@ export default function OperatorHomeScreen() {
   if (!session) {
     return (
       <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.card}>
-          <Text style={styles.title}>
-            {lang === 'hi' ? 'ऑपरेटर लॉगिन' : 'Operator Sign In'}
-          </Text>
-          <Text style={styles.muted}>
-            {lang === 'hi'
-              ? 'अपने असाइन किए गए खेत व जॉब कार्ड देखने के लिए लॉगिन करें।'
-              : 'Sign in with your operator account to view assigned field jobs.'}
-          </Text>
-
-          {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
-
-          <Text style={styles.label}>Email</Text>
-          <TextInput
-            style={styles.input}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            value={email}
-            onChangeText={setEmail}
-          />
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Password"
-          />
-          <Pressable style={styles.primaryBtn} onPress={() => void handleSignIn()} disabled={signingIn}>
-            <Text style={styles.primaryBtnText}>
-              {signingIn ? '...' : lang === 'hi' ? 'लॉगिन करें' : 'Sign In'}
-            </Text>
+        <View style={styles.topRow}>
+          <Pressable
+            style={styles.secondaryBtn}
+            onPress={() => setLang((prev) => (prev === 'hi' ? 'en' : 'hi'))}
+          >
+            <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'English' : 'हिंदी'}</Text>
           </Pressable>
         </View>
+
+        {!showStaffLogin ? (
+          <View style={styles.card}>
+            <Text style={styles.title}>
+              {lang === 'hi' ? 'धरती कृषि रेंटल्स में स्वागत है' : 'Welcome to Dharti Agri Rentals'}
+            </Text>
+            <Text style={styles.muted}>
+              {lang === 'hi' ? 'अपनी भूमिका चुनें:' : 'Choose how you want to continue:'}
+            </Text>
+
+            <Pressable style={styles.primaryBtn} onPress={() => router.push('/farmer')}>
+              <Text style={styles.primaryBtnText}>
+                {lang === 'hi' ? 'मैं किसान हूँ (I am a Farmer)' : 'I am a Farmer (मैं किसान हूँ)'}
+              </Text>
+            </Pressable>
+
+            <Pressable style={styles.secondaryBtn} onPress={() => setShowStaffLogin(true)}>
+              <Text style={styles.secondaryBtnText}>
+                {lang === 'hi' ? 'स्टाफ / ऑपरेटर (Staff / Operator)' : 'Staff / Operator Login'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            <Pressable onPress={() => setShowStaffLogin(false)}>
+              <Text style={styles.secondaryBtnText}>← {lang === 'hi' ? 'वापस' : 'Back'}</Text>
+            </Pressable>
+            <Text style={styles.title}>
+              {lang === 'hi' ? 'स्टाफ / ऑपरेटर लॉगिन' : 'Staff / Operator Sign In'}
+            </Text>
+            <Text style={styles.muted}>
+              {lang === 'hi'
+                ? 'अपने असाइन किए गए खेत व जॉब कार्ड देखने के लिए लॉगिन करें।'
+                : 'Sign in with your operator account to view assigned field jobs.'}
+            </Text>
+
+            {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
+
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              style={styles.input}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+            />
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              style={styles.input}
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Password"
+            />
+            <Pressable
+              style={styles.primaryBtn}
+              onPress={() => void handleSignIn()}
+              disabled={signingIn}
+            >
+              <Text style={styles.primaryBtnText}>
+                {signingIn ? '...' : lang === 'hi' ? 'लॉगिन करें' : 'Sign In'}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </ScrollView>
+    );
+  }
+
+  if (session.user.app_metadata?.is_farmer) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>
+          {lang === 'hi' ? 'किसान पोर्टल' : 'Farmer Portal'}
+        </Text>
+        <Pressable
+          style={[styles.primaryBtn, { width: '100%', marginTop: 16 }]}
+          onPress={() => router.replace('/farmer')}
+        >
+          <Text style={styles.primaryBtnText}>
+            {lang === 'hi' ? 'मेरी बुकिंग खोलें →' : 'Open Farmer Self-Booking →'}
+          </Text>
+        </Pressable>
+      </View>
     );
   }
 

@@ -22,7 +22,7 @@ describe('@dharti/shared domain rules', () => {
     expect(acresToBigha(7.5, 0.625)).toBe(12);
   });
 
-  it('calculates GST-free hourly rotavator bill with uncharged stuck time', () => {
+  it('calculates GST-free hourly rotavator bill with uncharged stuck time (DH-DEMO-0001: 4h meter - 1h stuck = 3h billable = Rs 3,000)', () => {
     // 4 hours total on meter, 60 mins stuck in black soil, 0% stuck charge => 3 billable hours @ Rs 1,000/hr
     const bill = calculateJobBillPaise({
       ratePaise: 100_000,

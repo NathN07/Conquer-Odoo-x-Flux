@@ -618,6 +618,43 @@ export type Database = {
           },
         ]
       }
+      farmer_otps: {
+        Row: {
+          attempts: number
+          created_at: string
+          expires_at: string
+          id: string
+          otp_hash: string
+          phone: string
+          resend_count: number
+          verified_at: string | null
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          created_at?: string
+          expires_at: string
+          id?: string
+          otp_hash: string
+          phone: string
+          resend_count?: number
+          verified_at?: string | null
+          window_started_at?: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          expires_at?: string
+          id?: string
+          otp_hash?: string
+          phone?: string
+          resend_count?: number
+          verified_at?: string | null
+          window_started_at?: string
+        }
+        Relationships: []
+      }
       farmers: {
         Row: {
           created_at: string
@@ -627,6 +664,7 @@ export type Database = {
           notes: string | null
           phone: string
           preferred_language: string
+          user_id: string | null
           village_id: string
         }
         ComputedFields: never
@@ -638,6 +676,7 @@ export type Database = {
           notes?: string | null
           phone: string
           preferred_language?: string
+          user_id?: string | null
           village_id: string
         }
         Update: {
@@ -648,6 +687,7 @@ export type Database = {
           notes?: string | null
           phone?: string
           preferred_language?: string
+          user_id?: string | null
           village_id?: string
         }
         Relationships: [
@@ -1534,6 +1574,11 @@ export type Database = {
           p_machine_id: string
           p_severity?: string
         }
+        Returns: Json
+      }
+      request_farmer_otp: { Args: { p_phone: string }; Returns: Json }
+      verify_farmer_otp: {
+        Args: { p_otp: string; p_phone: string }
         Returns: Json
       }
       verify_job_otp: {

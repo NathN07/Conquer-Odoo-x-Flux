@@ -18,7 +18,8 @@ export type RequestSource =
   | 'whatsapp_text'
   | 'whatsapp_voice'
   | 'walk_in'
-  | 'auto_reaper';
+  | 'auto_reaper'
+  | 'farmer_app';
 
 export type BookingStatus =
   | 'pending'

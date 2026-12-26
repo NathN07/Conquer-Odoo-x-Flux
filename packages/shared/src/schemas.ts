@@ -20,6 +20,7 @@ export const requestSourceSchema = z.enum([
   'whatsapp_voice',
   'walk_in',
   'auto_reaper',
+  'farmer_app',
 ]);
 
 export const farmerSchema = z.object({
