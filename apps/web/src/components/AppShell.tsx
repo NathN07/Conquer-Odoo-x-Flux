@@ -26,18 +26,19 @@ interface NavItem {
   to: string;
   labelKey: TranslationKey;
   icon: typeof LayoutDashboard;
+  roles: Array<'owner' | 'manager' | 'staff' | 'operator' | 'mechanic'>;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', labelKey: 'navDashboard', icon: LayoutDashboard },
-  { to: '/inbox', labelKey: 'navInbox', icon: Inbox },
-  { to: '/scheduler', labelKey: 'navScheduler', icon: CalendarClock },
-  { to: '/job-card', labelKey: 'navJobCard', icon: ClipboardCheck },
-  { to: '/billing', labelKey: 'navBilling', icon: ReceiptIndianRupee },
-  { to: '/tools', labelKey: 'navTools', icon: Hammer },
-  { to: '/maintenance', labelKey: 'navMaintenance', icon: Wrench },
-  { to: '/whatsapp', labelKey: 'navWhatsApp', icon: MessageSquare },
-  { to: '/settings', labelKey: 'navSettings', icon: Settings },
+  { to: '/', labelKey: 'navDashboard', icon: LayoutDashboard, roles: ['owner', 'manager', 'staff'] },
+  { to: '/inbox', labelKey: 'navInbox', icon: Inbox, roles: ['owner', 'manager', 'staff'] },
+  { to: '/scheduler', labelKey: 'navScheduler', icon: CalendarClock, roles: ['owner', 'manager', 'staff'] },
+  { to: '/job-card', labelKey: 'navJobCard', icon: ClipboardCheck, roles: ['owner', 'manager', 'staff', 'operator'] },
+  { to: '/billing', labelKey: 'navBilling', icon: ReceiptIndianRupee, roles: ['owner', 'manager', 'staff'] },
+  { to: '/tools', labelKey: 'navTools', icon: Hammer, roles: ['owner', 'manager', 'staff'] },
+  { to: '/maintenance', labelKey: 'navMaintenance', icon: Wrench, roles: ['owner', 'manager', 'staff', 'mechanic'] },
+  { to: '/whatsapp', labelKey: 'navWhatsApp', icon: MessageSquare, roles: ['owner', 'manager', 'staff'] },
+  { to: '/settings', labelKey: 'navSettings', icon: Settings, roles: ['owner', 'manager', 'staff'] },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -73,7 +74,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <nav className={cn('mt-4 space-y-1.5', mobileMenuOpen ? 'block' : 'hidden lg:block')}>
-            {NAV_ITEMS.map((item) => {
+            {NAV_ITEMS.filter(
+              (item) => !staffProfile || item.roles.includes(staffProfile.role),
+            ).map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink

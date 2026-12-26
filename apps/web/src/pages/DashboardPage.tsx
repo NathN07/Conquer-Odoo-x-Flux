@@ -1,8 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DEFAULT_OWNER_SETTINGS, SERVICE_CATALOG, formatInrFromPaise } from '@dharti/shared';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Download, Share2, Tractor, UserCheck } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Inbox,
+  IndianRupee,
+  Share2,
+  Tractor,
+  UserCheck,
+  Wrench,
+} from 'lucide-react';
 import { Badge, Button, GlassCard, SolidCard, StatePanel } from '../components/ui/primitives';
 import { useI18n } from '../lib/i18n-context';
 import {
@@ -16,9 +35,13 @@ import {
 } from '../lib/queries';
 import { isSupabaseConfigured } from '../lib/supabase';
 
+type PeriodFilter = 'today' | 'week' | 'season';
+
 export function DashboardPage() {
   const { lang, t } = useI18n();
+  const [period, setPeriod] = useState<PeriodFilter>('season');
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
+  const [nowMs] = useState(() => Date.now());
 
   const refQuery = useQuery({
     queryKey: ['reference-data'],
@@ -52,15 +75,27 @@ export function DashboardPage() {
   });
 
   const analytics = useMemo(() => {
-    const bills = billsQuery.data?.bills ?? [];
+    const allBills = billsQuery.data?.bills ?? [];
     const bookings = bookingsQuery.data ?? [];
     const machines = refQuery.data?.machines ?? [];
     const diesel = costQuery.data?.dieselLogs ?? [];
     const maint = costQuery.data?.maintenanceLogs ?? [];
 
+    const cutoffMs =
+      period === 'today'
+        ? nowMs - 86_400_000
+        : period === 'week'
+          ? nowMs - 7 * 86_400_000
+          : 0;
+
+    const bills =
+      cutoffMs === 0
+        ? allBills
+        : allBills.filter((b) => new Date(b.issued_at).getTime() >= cutoffMs);
+
     const totalRevenuePaise = bills.reduce((acc, b) => acc + b.total_paise, 0);
     const totalCollectedPaise = bills.reduce((acc, b) => acc + b.paid_paise, 0);
-    const totalDuesPaise = bills.reduce((acc, b) => acc + b.balance_paise, 0);
+    const totalDuesPaise = allBills.reduce((acc, b) => acc + b.balance_paise, 0);
 
     const bookingMachineMap = new Map<string, string>();
     const busyMachineIds = new Set<string>();
@@ -79,13 +114,31 @@ export function DashboardPage() {
           .filter((b) => bookingMachineMap.get(b.booking_id) === m.id)
           .reduce((acc, b) => acc + b.total_paise, 0);
         const dieselPaise = diesel
-          .filter((d) => d.machine_id === m.id)
+          .filter(
+            (d) =>
+              d.machine_id === m.id &&
+              (cutoffMs === 0 || new Date(d.filled_at).getTime() >= cutoffMs),
+          )
           .reduce((acc, d) => acc + d.cost_paise, 0);
         const maintPaise = maint
-          .filter((x) => x.machine_id === m.id)
+          .filter(
+            (x) =>
+              x.machine_id === m.id &&
+              (cutoffMs === 0 || new Date(x.performed_at).getTime() >= cutoffMs),
+          )
           .reduce((acc, x) => acc + x.cost_paise, 0);
         const hoursSinceService = Number(m.current_engine_hours) - Number(m.last_service_hours);
         const serviceDue = hoursSinceService >= Number(m.service_interval_hours);
+        const isBusy = busyMachineIds.has(m.id);
+        const fleetBadge: 'breakdown' | 'service_due' | 'busy' | 'free' =
+          m.status === 'breakdown'
+            ? 'breakdown'
+            : serviceDue
+              ? 'service_due'
+              : isBusy || m.status !== 'available'
+                ? 'busy'
+                : 'free';
+
         return {
           id: m.id,
           code: m.code,
@@ -95,8 +148,7 @@ export function DashboardPage() {
           hoursSinceService: Math.round(hoursSinceService * 10) / 10,
           serviceInterval: Number(m.service_interval_hours),
           serviceDue,
-          status: m.status,
-          isIdle: m.status === 'available' && !busyMachineIds.has(m.id),
+          fleetBadge,
         };
       });
 
@@ -105,7 +157,7 @@ export function DashboardPage() {
       string,
       { farmerName: string; village: string; phone: string; balancePaise: number }
     >();
-    for (const b of bills) {
+    for (const b of allBills) {
       if (b.balance_paise <= 0) continue;
       const vName = (lang === 'hi' ? b.villages?.name_hi : b.villages?.name_en) ?? '—';
       villageDuesMap.set(vName, (villageDuesMap.get(vName) ?? 0) + b.balance_paise);
@@ -126,7 +178,6 @@ export function DashboardPage() {
       .sort((a, b) => b.duesRs - a.duesRs);
 
     const whoOwesUs = [...farmerDuesMap.values()].sort((a, b) => b.balancePaise - a.balancePaise);
-    const idleMachines = machineStats.filter((m) => m.isIdle);
 
     return {
       totalRevenuePaise,
@@ -135,10 +186,10 @@ export function DashboardPage() {
       machineStats,
       villageDuesChart,
       whoOwesUs,
-      idleMachines,
       serviceAlerts: machineStats.filter((m) => m.serviceDue),
+      idleCount: machineStats.filter((m) => m.fleetBadge === 'free').length,
     };
-  }, [billsQuery.data, bookingsQuery.data, refQuery.data, costQuery.data, lang]);
+  }, [billsQuery.data, bookingsQuery.data, refQuery.data, costQuery.data, lang, period, nowMs]);
 
   if (!isSupabaseConfigured) {
     return (
@@ -233,27 +284,65 @@ export function DashboardPage() {
   };
 
   const handleShareSummary = async () => {
-    const summary = `Dharti Agri Rentals\nBilled: ${formatInrFromPaise(analytics.totalRevenuePaise)}\nCollected: ${formatInrFromPaise(analytics.totalCollectedPaise)}\nPending Dues: ${formatInrFromPaise(analytics.totalDuesPaise)}\nIdle Machines: ${analytics.idleMachines.length}`;
+    const summary = `Dharti Agri Rentals\nBilled: ${formatInrFromPaise(analytics.totalRevenuePaise)}\nCollected: ${formatInrFromPaise(analytics.totalCollectedPaise)}\nMoney Owed: ${formatInrFromPaise(analytics.totalDuesPaise)}\nIdle Machines: ${analytics.idleCount}`;
     await navigator.clipboard.writeText(summary);
     setCopiedMsg(t('dashCopied'));
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">{t('dashTitle')}</h2>
-          <p className="text-sm text-[var(--text-muted)]">{t('dashSubtitle')}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => void handleShareSummary()}>
-            <Share2 className="h-4 w-4" />
-            {t('dashCopySummary')}
-          </Button>
-          <Button variant="primary" size="sm" onClick={handleExportCsv}>
-            <Download className="h-4 w-4" />
-            {t('dashExportCsv')}
-          </Button>
+      {/* Deep Leaf Green Hero Band */}
+      <div className="rounded-3xl bg-gradient-to-br from-[#0A241B] via-[#1B4D3E] to-[#246450] p-6 sm:p-8 text-white shadow-lg">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{t('dashTitle')}</h2>
+            <p className="text-sm text-[#C3E8D7] max-w-xl">{t('dashSubtitle')}</p>
+            <div className="inline-flex rounded-xl bg-white/10 p-1 backdrop-blur-sm mt-2">
+              {(['today', 'week', 'season'] as PeriodFilter[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPeriod(p)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    period === p ? 'bg-white text-[#0A241B]' : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  {p === 'today'
+                    ? lang === 'hi'
+                      ? 'आज'
+                      : 'Today'
+                    : p === 'week'
+                      ? lang === 'hi'
+                        ? 'इस सप्ताह'
+                        : 'This Week'
+                      : lang === 'hi'
+                        ? 'इस सीज़न'
+                        : 'This Season'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col items-start sm:items-end gap-3">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#FDE68A]">
+                {lang === 'hi' ? 'कुल बकाया (बाकी पैसे)' : 'Total Money Owed'}
+              </div>
+              <div className="text-4xl sm:text-5xl font-black tracking-tight text-white">
+                {formatInrFromPaise(analytics.totalDuesPaise)}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => void handleShareSummary()}>
+                <Share2 className="h-4 w-4" />
+                {t('dashCopySummary')}
+              </Button>
+              <Button variant="amber" size="sm" onClick={handleExportCsv}>
+                <Download className="h-4 w-4" />
+                {t('dashExportCsv')}
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -263,68 +352,119 @@ export function DashboardPage() {
         </SolidCard>
       ) : null}
 
-      {/* Glassmorphic KPI Cards */}
+      {/* Glassmorphic KPI Cards with Icons */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <GlassCard>
-          <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-            {t('kpiBilled')}
+        <GlassCard className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+              {t('kpiBilled')}
+            </div>
+            <div className="mt-2 text-2xl font-extrabold">
+              {formatInrFromPaise(analytics.totalRevenuePaise)}
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-muted)]">{t('kpiBilledSub')}</div>
           </div>
-          <div className="mt-2 text-2xl font-extrabold">
-            {formatInrFromPaise(analytics.totalRevenuePaise)}
-          </div>
-          <div className="mt-1 text-xs text-[var(--text-muted)]">{t('kpiBilledSub')}</div>
-        </GlassCard>
-        <GlassCard>
-          <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-            {t('kpiCollected')}
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-[#1B4D3E] dark:text-[#4BB08E]">
-            {formatInrFromPaise(analytics.totalCollectedPaise)}
-          </div>
-          <div className="mt-1 text-xs text-[var(--text-muted)]">{t('kpiCollectedSub')}</div>
-        </GlassCard>
-        <GlassCard>
-          <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-            {t('kpiDues')}
-          </div>
-          <div className="mt-2 text-2xl font-extrabold text-[#D97706]">
-            {formatInrFromPaise(analytics.totalDuesPaise)}
-          </div>
-          <div className="mt-1 text-xs text-[var(--text-muted)]">
-            {analytics.villageDuesChart.length} · {t('kpiDuesSub')}
+          <div className="rounded-xl bg-[#E2F5EC] dark:bg-[#18382C] p-2.5 text-[#1B4D3E] dark:text-[#4BB08E]">
+            <IndianRupee className="h-5 w-5" />
           </div>
         </GlassCard>
-        <GlassCard>
-          <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
-            {t('kpiQueue')}
+
+        <GlassCard className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+              {t('kpiCollected')}
+            </div>
+            <div className="mt-2 text-2xl font-extrabold text-[#1B4D3E] dark:text-[#4BB08E]">
+              {formatInrFromPaise(analytics.totalCollectedPaise)}
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-muted)]">{t('kpiCollectedSub')}</div>
           </div>
-          <div className="mt-2 text-2xl font-extrabold">{openInbox}</div>
-          <div className="mt-1 text-xs text-[var(--text-muted)]">
-            {activeBookingsCount} · {pendingReviews} · {t('kpiQueueSub')}
+          <div className="rounded-xl bg-[#E2F5EC] dark:bg-[#18382C] p-2.5 text-[#1B4D3E] dark:text-[#4BB08E]">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
+        </GlassCard>
+
+        <GlassCard className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+              {t('kpiQueue')}
+            </div>
+            <div className="mt-2 text-2xl font-extrabold">{openInbox}</div>
+            <div className="mt-1 text-xs text-[var(--text-muted)]">
+              {lang === 'hi'
+                ? `${activeBookingsCount} तय बुकिंग · ${pendingReviews} जांच बाकी`
+                : `${activeBookingsCount} scheduled · ${pendingReviews} review(s)`}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#FEF3C7] dark:bg-[#452408] p-2.5 text-[#D97706]">
+            <Inbox className="h-5 w-5" />
+          </div>
+        </GlassCard>
+
+        <GlassCard className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+              {lang === 'hi' ? 'सर्विस अलर्ट' : 'Service Due'}
+            </div>
+            <div className="mt-2 text-2xl font-extrabold text-[#D97706]">
+              {analytics.serviceAlerts.length}
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-muted)]">
+              {analytics.idleCount} {lang === 'hi' ? 'मशीनें खाली' : 'machines free'}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#FEF3C7] dark:bg-[#452408] p-2.5 text-[#D97706]">
+            <Wrench className="h-5 w-5" />
           </div>
         </GlassCard>
       </div>
 
-      {/* Service Alerts Banner */}
-      {analytics.serviceAlerts.length > 0 ? (
-        <GlassCard className="border-amber-500/50">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-[#D97706] shrink-0 mt-0.5" />
-            <div>
-              <h3 className="font-semibold text-sm">{t('serviceAlertTitle')}</h3>
-              <p className="text-xs text-[var(--text-muted)] mt-1">
-                {analytics.serviceAlerts
-                  .map((m) => `${m.code} (${m.hoursSinceService}h / ${m.serviceInterval}h)`)
-                  .join(' · ')}
-              </p>
+      {/* Compact Fleet Status Strip */}
+      <SolidCard className="py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-bold flex items-center gap-2">
+            <Tractor className="h-4 w-4 text-[#1B4D3E]" />
+            {lang === 'hi' ? 'फ्लीट स्थिति' : 'Fleet Status Strip'}
+          </h3>
+          <span className="text-xs text-[var(--text-muted)]">
+            {analytics.idleCount} {lang === 'hi' ? 'खाली' : 'free'} ·{' '}
+            {analytics.serviceAlerts.length} {lang === 'hi' ? 'सर्विस बाकी' : 'service due'}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {analytics.machineStats.map((m) => (
+            <div
+              key={m.id}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-solid)] px-3 py-1.5 text-xs font-semibold"
+            >
+              <span>{m.code}</span>
+              <Badge
+                tone={
+                  m.fleetBadge === 'breakdown'
+                    ? 'red'
+                    : m.fleetBadge === 'service_due'
+                      ? 'amber'
+                      : m.fleetBadge === 'free'
+                        ? 'mint'
+                        : 'slate'
+                }
+              >
+                {m.fleetBadge === 'breakdown'
+                  ? 'Breakdown'
+                  : m.fleetBadge === 'service_due'
+                    ? 'Service due'
+                    : m.fleetBadge === 'free'
+                      ? 'Free'
+                      : 'Busy'}
+              </Badge>
             </div>
-          </div>
-        </GlassCard>
-      ) : null}
+          ))}
+        </div>
+      </SolidCard>
 
-      {/* Who Owes Us & Idle Machines */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <SolidCard>
+      {/* Who Owes Us + Recharts Analytics */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <SolidCard className="lg:col-span-1">
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
             <UserCheck className="h-4 w-4 text-[#D97706]" />
             {t('whoOwesTitle')}
@@ -353,37 +493,7 @@ export function DashboardPage() {
           )}
         </SolidCard>
 
-        <SolidCard>
-          <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
-            <Tractor className="h-4 w-4 text-[#1B4D3E]" />
-            {t('idleMachinesTitle')} ({analytics.idleMachines.length})
-          </h3>
-          {analytics.idleMachines.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)]">{t('idleMachinesEmpty')}</p>
-          ) : (
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {analytics.idleMachines.map((m) => (
-                <div
-                  key={m.id}
-                  className="rounded-xl border border-[var(--border-solid)] px-3.5 py-2.5 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="font-bold text-sm">{m.code}</div>
-                    <div className="text-xs text-[var(--text-muted)] truncate max-w-[160px]">
-                      {m.name}
-                    </div>
-                  </div>
-                  <Badge tone="mint">Free</Badge>
-                </div>
-              ))}
-            </div>
-          )}
-        </SolidCard>
-      </div>
-
-      {/* Recharts Analytics */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <SolidCard>
+        <SolidCard className="lg:col-span-2">
           <h3 className="text-base font-semibold mb-4 flex items-center gap-2">
             <Tractor className="h-4 w-4 text-[#1B4D3E]" />
             {t('chartMachineTitle')}
@@ -393,8 +503,13 @@ export function DashboardPage() {
               <BarChart data={analytics.machineStats}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
                 <XAxis dataKey="code" fontSize={12} />
-                <YAxis fontSize={12} />
-                <Tooltip />
+                <YAxis
+                  fontSize={12}
+                  tickFormatter={(v) => `₹${Number(v).toLocaleString('en-IN')}`}
+                />
+                <Tooltip
+                  formatter={(value) => `₹${Number(value).toLocaleString('en-IN')}`}
+                />
                 <Legend />
                 <Bar dataKey="revenueRs" name="Earnings (₹)" fill="#1B4D3E" radius={[6, 6, 0, 0]} />
                 <Bar
@@ -407,26 +522,30 @@ export function DashboardPage() {
             </ResponsiveContainer>
           </div>
         </SolidCard>
-
-        <SolidCard>
-          <h3 className="text-base font-semibold mb-4">{t('chartVillageTitle')}</h3>
-          {analytics.villageDuesChart.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)]">{t('whoOwesEmpty')}</p>
-          ) : (
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={analytics.villageDuesChart}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                  <XAxis dataKey="village" fontSize={12} />
-                  <YAxis fontSize={12} />
-                  <Tooltip />
-                  <Bar dataKey="duesRs" name="Pending Dues (₹)" fill="#D97706" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </SolidCard>
       </div>
+
+      <SolidCard>
+        <h3 className="text-base font-semibold mb-4">{t('chartVillageTitle')}</h3>
+        {analytics.villageDuesChart.length === 0 ? (
+          <p className="text-sm text-[var(--text-muted)]">{t('whoOwesEmpty')}</p>
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={analytics.villageDuesChart}>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                <XAxis dataKey="village" fontSize={12} />
+                <YAxis
+                  fontSize={12}
+                  tickFormatter={(v) => `₹${Number(v).toLocaleString('en-IN')}`}
+                />
+                <Tooltip formatter={(value) => `₹${Number(value).toLocaleString('en-IN')}`} />
+                <Legend />
+                <Bar dataKey="duesRs" name="Pending Dues (₹)" fill="#D97706" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </SolidCard>
     </div>
   );
 }

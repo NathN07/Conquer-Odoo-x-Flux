@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { StatePanel } from './components/ui/primitives';
 import { AuthProvider } from './lib/auth';
@@ -28,7 +28,7 @@ const queryClient = new QueryClient({
 });
 
 function AppRoutes() {
-  const { user, loading } = useAuth();
+  const { user, staffProfile, loading } = useAuth();
 
   if (isSupabaseConfigured && loading) {
     return (
@@ -42,18 +42,49 @@ function AppRoutes() {
     return <SignInPage />;
   }
 
+  const role = staffProfile?.role;
+  const homePath =
+    role === 'operator' ? '/job-card' : role === 'mechanic' ? '/maintenance' : '/';
+
   return (
     <AppShell>
       <Routes>
-        <Route path="/" element={<DashboardPage />} />
-        <Route path="/inbox" element={<InboxPage />} />
-        <Route path="/scheduler" element={<SchedulerPage />} />
-        <Route path="/job-card" element={<JobCardPage />} />
-        <Route path="/billing" element={<BillingPage />} />
-        <Route path="/tools" element={<ToolsPage />} />
-        <Route path="/maintenance" element={<MaintenancePage />} />
-        <Route path="/whatsapp" element={<WhatsAppPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+        <Route
+          path="/"
+          element={homePath !== '/' ? <Navigate to={homePath} replace /> : <DashboardPage />}
+        />
+        <Route
+          path="/inbox"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <InboxPage />}
+        />
+        <Route
+          path="/scheduler"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <SchedulerPage />}
+        />
+        <Route
+          path="/job-card"
+          element={role === 'mechanic' ? <Navigate to={homePath} replace /> : <JobCardPage />}
+        />
+        <Route
+          path="/billing"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <BillingPage />}
+        />
+        <Route
+          path="/tools"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <ToolsPage />}
+        />
+        <Route
+          path="/maintenance"
+          element={role === 'operator' ? <Navigate to={homePath} replace /> : <MaintenancePage />}
+        />
+        <Route
+          path="/whatsapp"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <WhatsAppPage />}
+        />
+        <Route
+          path="/settings"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <SettingsPage />}
+        />
       </Routes>
     </AppShell>
   );

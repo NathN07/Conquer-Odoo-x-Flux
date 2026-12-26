@@ -96,7 +96,14 @@ export default function FarmerPortalScreen() {
     d.setDate(d.getDate() + 1);
     return d.toISOString().slice(0, 10);
   });
+  const [showCustomDate, setShowCustomDate] = useState(false);
   const [submittingReq, setSubmittingReq] = useState(false);
+
+  const dateOffsetIso = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
 
   const loadFarmerData = useCallback(async (uid: string) => {
     if (!supabase) return;
@@ -574,9 +581,48 @@ export default function FarmerPortalScreen() {
               </View>
 
               <Text style={styles.label}>
-                {lang === 'hi' ? '4. पसंदीदा तारीख (YYYY-MM-DD)' : '4. Preferred Date'}
+                {lang === 'hi' ? '4. पसंदीदा तारीख चुनें' : '4. Preferred Date'}
               </Text>
-              <TextInput style={styles.input} value={preferredDate} onChangeText={setPreferredDate} />
+              <View style={styles.chipWrap}>
+                {[
+                  { label: lang === 'hi' ? 'आज' : 'Today', days: 0 },
+                  { label: lang === 'hi' ? 'कल' : 'Tomorrow', days: 1 },
+                  { label: lang === 'hi' ? 'परसों' : 'Day After', days: 2 },
+                ].map((opt) => {
+                  const val = dateOffsetIso(opt.days);
+                  const active = !showCustomDate && preferredDate === val;
+                  return (
+                    <Pressable
+                      key={opt.days}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => {
+                        setShowCustomDate(false);
+                        setPreferredDate(val);
+                      }}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+                <Pressable
+                  style={[styles.chip, showCustomDate && styles.chipActive]}
+                  onPress={() => setShowCustomDate((v) => !v)}
+                >
+                  <Text style={[styles.chipText, showCustomDate && styles.chipTextActive]}>
+                    {lang === 'hi' ? '📅 तारीख लिखें' : '📅 Pick Date'}
+                  </Text>
+                </Pressable>
+              </View>
+              {showCustomDate ? (
+                <TextInput
+                  style={styles.input}
+                  value={preferredDate}
+                  onChangeText={setPreferredDate}
+                  placeholder="YYYY-MM-DD"
+                />
+              ) : null}
 
               <Pressable
                 style={styles.primaryBtn}
