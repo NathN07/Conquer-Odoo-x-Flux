@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, ClipboardCheck, Inbox } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { LiveMapAndWeather } from '../components/LiveMapAndWeather';
 import { Badge, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import { useI18n } from '../lib/i18n-context';
 import {
@@ -132,6 +133,8 @@ export function ManagerHomePage() {
           </div>
         )}
       </SolidCard>
+
+      <LiveMapAndWeather />
     </div>
   );
 }
