@@ -51,6 +51,8 @@ export function SignInPage() {
   const [farmerCrop, setFarmerCrop] = useState('Soybean');
   const [farmerAcres, setFarmerAcres] = useState('2.5');
   const [farmerDate, setFarmerDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [farmerSlots, setFarmerSlots] = useState<Array<{ label: string; available: boolean }>>([]);
+  const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [farmerRequests, setFarmerRequests] = useState<Array<{ id: string; service_type: string; status: string; preferred_date: string }>>([]);
 
   const heroRef = useRef<HTMLDivElement>(null);
@@ -520,6 +522,50 @@ export function SignInPage() {
                     <Input type="number" step="0.1" value={farmerAcres} onChange={(e) => setFarmerAcres(e.target.value)} placeholder="Acres" />
                   </div>
                   <Input type="date" value={farmerDate} onChange={(e) => setFarmerDate(e.target.value)} />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="w-full"
+                    onClick={async () => {
+                      if (!supabase) return;
+                      const { data } = await supabase.rpc('get_service_slot_availability', {
+                        p_service_type: farmerService,
+                        p_date: farmerDate,
+                      });
+                      if (Array.isArray(data)) {
+                        setFarmerSlots(data as Array<{ label: string; available: boolean }>);
+                      }
+                    }}
+                  >
+                    {lang === 'hi' ? 'उपलब्ध स्लॉट देखें' : 'Check Available Slots'}
+                  </Button>
+                  {farmerSlots.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {farmerSlots.map((s) => (
+                        <button
+                          key={s.label}
+                          type="button"
+                          disabled={!s.available}
+                          onClick={() => setSelectedSlot(s.label)}
+                          className={`rounded-lg px-2 py-1.5 text-[11px] font-bold border ${
+                            !s.available
+                              ? 'opacity-40 cursor-not-allowed border-red-300 text-red-700'
+                              : selectedSlot === s.label
+                                ? 'bg-[#1B4D3E] text-white border-[#1B4D3E]'
+                                : 'border-emerald-400 text-emerald-800 dark:text-emerald-200'
+                          }`}
+                        >
+                          {s.label} · {s.available ? 'Free' : 'Busy'}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {lang === 'hi'
+                      ? 'यह केवल बुकिंग अनुरोध है — प्रबंधक की स्वीकृति के बाद ही पक्का होगा।'
+                      : 'Request only — awaiting manager approval (not a confirmed booking yet).'}
+                  </p>
                   <Button type="submit" size="sm" className="w-full" disabled={submitting}>
                     {lang === 'hi' ? 'बुकिंग अनुरोध भेजें' : 'Submit Booking Request'}
                   </Button>
