@@ -49,6 +49,13 @@ Deno.serve(async (req) => {
         );
       }
 
+      if (!village_id) {
+        return new Response(
+          JSON.stringify({ error: 'Village is required.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        );
+      }
+
       const { data: existingFarmer } = await admin
         .from('farmers')
         .select('id')

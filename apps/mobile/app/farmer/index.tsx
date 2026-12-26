@@ -19,6 +19,7 @@ import {
   type ServiceType,
 } from '@dharti/shared';
 import type { Session } from '@supabase/supabase-js';
+import * as Location from 'expo-location';
 import { supabase } from '../../src/lib/supabase';
 
 interface VillageOption {
@@ -64,12 +65,16 @@ export default function FarmerPortalScreen() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // OTP Login state
+  // PIN Login / Register state
   const [phone, setPhone] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [demoOtp, setDemoOtp] = useState<string | null>(null);
-  const [otpInput, setOtpInput] = useState('');
+  const [pin, setPin] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authBusy, setAuthBusy] = useState(false);
+
+  // Weather & Operator Live Location
+  const [weather, setWeather] = useState<{ temp: number; rainMm: number; place: string; updatedAt: string } | null>(null);
+  const [opLocation, setOpLocation] = useState<{ sharing: boolean; operator_name?: string; lat?: number; lng?: number; updated_at?: string } | null>(null);
 
   // Farmer data state
   const [farmer, setFarmer] = useState<FarmerProfile | null>(null);
@@ -179,35 +184,130 @@ export default function FarmerPortalScreen() {
       });
   }, [serviceType, preferredDate]);
 
-  const handleRequestOtp = async () => {
+  useEffect(() => {
+    let cancelled = false;
+    const fetchWeather = async () => {
+      let lat = 22.7196;
+      let lng = 75.8577;
+      let place = 'Indore';
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+          place = lang === 'hi' ? 'आपका स्थान' : 'Current Location';
+        }
+      } catch {
+        // Fallback to Indore
+      }
+      try {
+        const res = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true&daily=precipitation_sum&forecast_days=1&timezone=Asia/Kolkata`,
+        );
+        const d = await res.json();
+        if (!cancelled && d?.current_weather) {
+          setWeather({
+            temp: d.current_weather.temperature,
+            rainMm: d.daily?.precipitation_sum?.[0] ?? 0,
+            place,
+            updatedAt: new Date().toLocaleTimeString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          });
+        }
+      } catch {
+        // Ignore network error
+      }
+    };
+    void fetchWeather();
+    const timer = setInterval(() => void fetchWeather(), 10 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [lang]);
+
+  useEffect(() => {
+    if (!supabase || !session || !farmer) return;
+    const checkOp = async () => {
+      if (!supabase) return;
+      const { data: bks } = await supabase
+        .from('bookings')
+        .select('id')
+        .eq('farmer_id', farmer.id)
+        .eq('status', 'in_progress')
+        .limit(1);
+      const bkId = bks?.[0]?.id;
+      if (!bkId) {
+        setOpLocation(null);
+        return;
+      }
+      const { data: loc } = await supabase.rpc('farmer_get_assigned_operator_location', {
+        p_booking_id: bkId,
+      });
+      if (loc) setOpLocation(loc as typeof opLocation);
+    };
+    void checkOp();
+    const timer = setInterval(() => void checkOp(), 15000);
+    return () => clearInterval(timer);
+  }, [session, farmer]);
+
+  const handlePinLogin = async () => {
     if (!supabase) return;
+    const cleanPhone = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone) || !/^\d{6}$/.test(pin)) {
+      Alert.alert('Invalid Input', 'Enter a valid 10-digit mobile number and 6-digit PIN.');
+      return;
+    }
     setAuthBusy(true);
     try {
-      const { data, error } = await supabase.rpc('request_farmer_otp', { p_phone: phone.trim() });
-      if (error) throw error;
-      const res = data as { demo_otp?: string };
-      setOtpSent(true);
-      setDemoOtp(res.demo_otp ?? null);
-    } catch (err) {
-      Alert.alert('OTP Error', (err as { message?: string }).message ?? 'Could not send OTP');
+      const { data: authData, error: signErr } = await supabase.auth.signInWithPassword({
+        email: `farmer_${cleanPhone}@farmer.dharti.internal`,
+        password: pin,
+      });
+      if (signErr) throw signErr;
+      setSession(authData.session);
+      if (authData.session) {
+        await loadFarmerData(authData.session.user.id);
+      }
+    } catch {
+      Alert.alert('Login Failed', 'Wrong mobile number or PIN.');
     } finally {
       setAuthBusy(false);
     }
   };
 
-  const handleVerifyOtp = async () => {
+  const handlePinRegister = async () => {
     if (!supabase) return;
+    const cleanPhone = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    if (!newName.trim() || !newVillageId || !/^[6-9]\d{9}$/.test(cleanPhone) || !/^\d{6}$/.test(pin)) {
+      Alert.alert('Invalid Input', 'Enter name, village, 10-digit mobile, and 6-digit PIN.');
+      return;
+    }
+    if (pin !== pinConfirm) {
+      Alert.alert('PIN Mismatch', 'PINs do not match.');
+      return;
+    }
     setAuthBusy(true);
     try {
-      const { data, error } = await supabase.rpc('verify_farmer_otp', {
-        p_phone: phone.trim(),
-        p_otp: otpInput.trim(),
+      const { data, error } = await supabase.functions.invoke('farmer-auth', {
+        body: {
+          action: 'register',
+          phone: cleanPhone,
+          pin,
+          full_name: newName.trim(),
+          village_id: newVillageId,
+        },
       });
-      if (error) throw error;
-      const res = data as { email: string; temp_password: string };
+      if (error || data?.error) {
+        throw new Error(data?.error ?? error?.message ?? 'Registration failed');
+      }
       const { data: authData, error: signErr } = await supabase.auth.signInWithPassword({
-        email: res.email,
-        password: res.temp_password,
+        email: data.email,
+        password: pin,
       });
       if (signErr) throw signErr;
       setSession(authData.session);
@@ -215,7 +315,7 @@ export default function FarmerPortalScreen() {
         await loadFarmerData(authData.session.user.id);
       }
     } catch (err) {
-      Alert.alert('Verification Failed', (err as { message?: string }).message ?? 'Invalid OTP');
+      Alert.alert('Registration Failed', (err as { message?: string }).message ?? 'Could not register');
     } finally {
       setAuthBusy(false);
     }
@@ -367,16 +467,80 @@ export default function FarmerPortalScreen() {
         ) : null}
       </View>
 
-      {!session ? (
+      {weather ? (
         <View style={styles.card}>
-          <Text style={styles.title}>
-            {lang === 'hi' ? 'किसान मोबाइल लॉगिन' : 'Farmer Phone Login'}
+          <Text style={styles.label}>
+            {lang === 'hi' ? `मौसम · ${weather.place}` : `Weather · ${weather.place}`}
+          </Text>
+          <Text style={{ fontSize: 20, fontWeight: '800', color: '#1B4D3E' }}>
+            {weather.temp}°C · {weather.rainMm} mm {lang === 'hi' ? 'बारिश' : 'rain'}
           </Text>
           <Text style={styles.muted}>
-            {lang === 'hi'
-              ? 'अपना 10 अंकों का मोबाइल नंबर डालें और OTP से सत्यापित करें।'
-              : 'Enter your 10-digit mobile number to verify with OTP.'}
+            {lang === 'hi' ? 'अंतिम अपडेट:' : 'Last updated:'} {weather.updatedAt} IST
           </Text>
+        </View>
+      ) : null}
+
+      {opLocation?.sharing ? (
+        <View style={[styles.card, { borderColor: '#F59E0B', borderWidth: 1.5 }]}>
+          <Text style={styles.label}>
+            {lang === 'hi' ? 'ऑपरेटर लाइव लोकेशन' : 'Assigned Operator Live Location'}
+          </Text>
+          <Text style={{ fontWeight: '800', color: '#14202a' }}>
+            {opLocation.operator_name ?? 'Operator'}
+          </Text>
+          <Text style={styles.muted}>
+            GPS: {opLocation.lat?.toFixed(4)}, {opLocation.lng?.toFixed(4)}
+          </Text>
+        </View>
+      ) : null}
+
+      {!session ? (
+        <View style={styles.card}>
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+            <Pressable
+              style={[styles.secondaryBtn, { flex: 1 }, authMode === 'login' && { backgroundColor: '#1B4D3E' }]}
+              onPress={() => setAuthMode('login')}
+            >
+              <Text style={[styles.secondaryBtnText, authMode === 'login' && { color: '#fff' }]}>
+                {lang === 'hi' ? 'लॉगिन (PIN)' : 'Login (PIN)'}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.secondaryBtn, { flex: 1 }, authMode === 'register' && { backgroundColor: '#1B4D3E' }]}
+              onPress={() => setAuthMode('register')}
+            >
+              <Text style={[styles.secondaryBtnText, authMode === 'register' && { color: '#fff' }]}>
+                {lang === 'hi' ? 'नया पंजीकरण' : 'Register'}
+              </Text>
+            </Pressable>
+          </View>
+
+          {authMode === 'register' ? (
+            <>
+              <Text style={styles.label}>{lang === 'hi' ? 'पूरा नाम' : 'Full Name'}</Text>
+              <TextInput style={styles.input} placeholder="Ramesh Patidar" value={newName} onChangeText={setNewName} />
+              <Text style={styles.label}>{lang === 'hi' ? 'गाँव चुनें' : 'Select Village'}</Text>
+              <View style={styles.chipWrap}>
+                {villages.slice(0, 8).map((v) => {
+                  const active = newVillageId === v.id;
+                  return (
+                    <Pressable
+                      key={v.id}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => setNewVillageId(v.id)}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {lang === 'hi' ? v.name_hi : v.name_en}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+
+          <Text style={styles.label}>{lang === 'hi' ? '10-अंकों का मोबाइल नंबर' : '10-digit Mobile'}</Text>
           <TextInput
             style={styles.input}
             keyboardType="phone-pad"
@@ -385,50 +549,39 @@ export default function FarmerPortalScreen() {
             value={phone}
             onChangeText={setPhone}
           />
+          <Text style={styles.label}>{lang === 'hi' ? '6-अंकों का पिन' : '6-digit PIN'}</Text>
+          <TextInput
+            style={styles.input}
+            keyboardType="number-pad"
+            secureTextEntry
+            maxLength={6}
+            placeholder="••••••"
+            value={pin}
+            onChangeText={setPin}
+          />
+          {authMode === 'register' ? (
+            <>
+              <Text style={styles.label}>{lang === 'hi' ? 'पिन दोबारा डालें' : 'Confirm 6-digit PIN'}</Text>
+              <TextInput
+                style={styles.input}
+                keyboardType="number-pad"
+                secureTextEntry
+                maxLength={6}
+                placeholder="••••••"
+                value={pinConfirm}
+                onChangeText={setPinConfirm}
+              />
+            </>
+          ) : null}
           <Pressable
             style={styles.primaryBtn}
-            onPress={() => void handleRequestOtp()}
+            onPress={() => void (authMode === 'login' ? handlePinLogin() : handlePinRegister())}
             disabled={authBusy}
           >
             <Text style={styles.primaryBtnText}>
-              {otpSent
-                ? lang === 'hi'
-                  ? 'OTP दोबारा भेजें'
-                  : 'Resend OTP'
-                : lang === 'hi'
-                  ? 'OTP भेजें'
-                  : 'Send OTP'}
+              {authBusy ? '...' : authMode === 'login' ? (lang === 'hi' ? 'लॉगिन करें' : 'Sign In') : (lang === 'hi' ? 'खाता बनाएं' : 'Create Account')}
             </Text>
           </Pressable>
-
-          {otpSent ? (
-            <>
-              {demoOtp ? (
-                <View style={styles.demoBanner}>
-                  <Text style={styles.demoText}>
-                    DEMO MODE ONLY — OTP: {demoOtp} (10 min valid)
-                  </Text>
-                </View>
-              ) : null}
-              <TextInput
-                style={[styles.input, { textAlign: 'center', letterSpacing: 6, fontSize: 22 }]}
-                keyboardType="number-pad"
-                maxLength={4}
-                placeholder="4-digit OTP"
-                value={otpInput}
-                onChangeText={setOtpInput}
-              />
-              <Pressable
-                style={styles.amberBtn}
-                onPress={() => void handleVerifyOtp()}
-                disabled={authBusy}
-              >
-                <Text style={styles.primaryBtnText}>
-                  {lang === 'hi' ? 'OTP सत्यापित करें' : 'Verify OTP'}
-                </Text>
-              </Pressable>
-            </>
-          ) : null}
         </View>
       ) : !farmer ? (
         <View style={styles.card}>
