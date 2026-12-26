@@ -54,12 +54,12 @@ describe('@dharti/web end-to-end demo shell', () => {
     expect(inboxHtml).toContain('Connect Supabase to use the Request Inbox');
   });
 
-  it('maps Postgres 23P01 and 42501 error codes to clear operational messages', () => {
+  it('maps overlap and permission error codes to plain-language messages', () => {
     expect(formatSupabaseError({ code: '23P01', message: 'exclusion' })).toContain(
-      'Double-booking blocked by server',
+      'already booked during that time',
     );
     expect(formatSupabaseError({ code: '42501', message: 'rls' })).toContain(
-      'Access denied by Row-Level Security',
+      'do not have permission',
     );
   });
 });

@@ -242,15 +242,15 @@ export interface DieselLogRow {
 }
 
 export function formatSupabaseError(err: unknown): string {
-  if (!err || typeof err !== 'object') return 'Unknown error';
+  if (!err || typeof err !== 'object') return 'Something went wrong. Please try again.';
   const e = err as { code?: string; message?: string; details?: string };
   if (e.code === '23P01') {
-    return 'Double-booking blocked by server: this machine, implement, or operator is already booked in this time window (including travel buffer).';
+    return 'This machine, implement, or operator is already booked during that time (including travel time). Please pick another slot or machine.';
   }
   if (e.code === '42501') {
-    return 'Access denied by Row-Level Security (RLS) for your role.';
+    return 'You do not have permission for this action.';
   }
-  return e.message ?? e.details ?? 'Operation failed';
+  return e.message ?? e.details ?? 'Could not complete the request.';
 }
 
 function requireClient() {

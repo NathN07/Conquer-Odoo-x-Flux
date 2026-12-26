@@ -308,10 +308,10 @@ export function SchedulerPage() {
         <div>
           <h2 className="text-2xl font-bold">Scheduler, Fair Queue & Rain Reschedule</h2>
           <p className="text-sm text-[var(--text-muted)]">
-            Postgres GiST exclusion constraints block overlapping machine, implement, or operator slots including travel buffer.
+            Assign machines and operators fairly. Overlapping bookings (including travel time) are automatically prevented.
           </p>
         </div>
-        <Badge tone="mint">Server-Side Overlap Lock (23P01)</Badge>
+        <Badge tone="mint">Overlap Protection Active</Badge>
       </div>
 
       {banner ? (
@@ -551,7 +551,7 @@ export function SchedulerPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <p className="text-xs text-[var(--text-muted)]">
-              Tip: Try booking the same tractor or operator in an overlapping slot (+travel buffer) to verify the server-side exclusion constraint.
+              Travel time between villages is automatically included when checking for overlaps.
             </p>
             <Button
               onClick={() => createBookingMutation.mutate()}
