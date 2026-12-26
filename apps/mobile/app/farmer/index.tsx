@@ -105,6 +105,7 @@ export default function FarmerPortalScreen() {
     return d.toISOString().slice(0, 10);
   });
   const [slots, setSlots] = useState<Array<{ label: string; available: boolean }>>([]);
+  const [slotsError, setSlotsError] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [showCustomDate, setShowCustomDate] = useState(false);
   const [submittingReq, setSubmittingReq] = useState(false);
@@ -192,19 +193,24 @@ export default function FarmerPortalScreen() {
     });
   }, [loadFarmerData]);
 
-  useEffect(() => {
+  const loadSlots = useCallback(async () => {
     if (!supabase || !preferredDate) return;
-    void supabase
-      .rpc('get_service_slot_availability', {
-        p_service_type: serviceType,
-        p_date: preferredDate,
-      })
-      .then(({ data }) => {
-        if (Array.isArray(data)) {
-          setSlots(data as Array<{ label: string; available: boolean }>);
-        }
-      });
+    setSlotsError(null);
+    const { data, error } = await supabase.rpc('get_service_slot_availability', {
+      p_service_type: serviceType,
+      p_date: preferredDate,
+    });
+    if (error) {
+      setSlotsError(error.message);
+      setSlots([]);
+    } else if (Array.isArray(data)) {
+      setSlots(data as Array<{ label: string; available: boolean }>);
+    }
   }, [serviceType, preferredDate]);
+
+  useEffect(() => {
+    void loadSlots();
+  }, [loadSlots]);
 
   useEffect(() => {
     let cancelled = false;
@@ -422,6 +428,7 @@ export default function FarmerPortalScreen() {
         caller_phone: farmer.phone,
         service_type: serviceType,
         requested_date: preferredDate,
+        preferred_time_slot: selectedSlot || null,
         crop,
         crop_urgency: 1,
         original_area_value: origVal,
@@ -838,34 +845,48 @@ export default function FarmerPortalScreen() {
                 />
               ) : null}
 
-              {slots.length > 0 ? (
-                <View style={{ marginTop: 10, gap: 6 }}>
-                  <Text style={styles.label}>
-                    {lang === 'hi' ? 'उपलब्ध समय (Free Time Slots)' : 'Available Time Slots'}
-                  </Text>
+              <View style={{ marginTop: 10, gap: 6 }}>
+                <Text style={styles.label}>
+                  {lang === 'hi' ? 'उपलब्ध समय (Free Time Slots)' : 'Available Time Slots'}
+                </Text>
+                {slotsError ? (
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ color: '#b91c1c', fontSize: 12 }}>{slotsError}</Text>
+                    <Pressable style={styles.secondaryBtn} onPress={() => void loadSlots()}>
+                      <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'पुनः प्रयास करें' : 'Retry'}</Text>
+                    </Pressable>
+                  </View>
+                ) : (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {slots.map((s) => {
                       const active = selectedSlot === s.label;
+                      const isToday = preferredDate === new Date().toISOString().slice(0, 10);
+                      const slotStartHour = Number(s.label.slice(0, 2));
+                      const nowIstHour = Number(
+                        new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }),
+                      );
+                      const isPast = isToday && slotStartHour <= nowIstHour;
+                      const disabled = !s.available || isPast;
                       return (
                         <Pressable
                           key={s.label}
-                          disabled={!s.available}
+                          disabled={disabled}
                           onPress={() => setSelectedSlot(s.label)}
                           style={[
                             styles.chip,
-                            !s.available && { opacity: 0.4, borderColor: '#FCA5A5' },
+                            disabled && { opacity: 0.4, borderColor: '#FCA5A5' },
                             active && styles.chipActive,
                           ]}
                         >
                           <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                            {s.label} · {s.available ? (lang === 'hi' ? 'खाली' : 'Free') : (lang === 'hi' ? 'व्यस्त' : 'Busy')}
+                            {s.label} · {disabled ? (lang === 'hi' ? 'बुक' : 'Booked') : (lang === 'hi' ? 'खाली' : 'Free')}
                           </Text>
                         </Pressable>
                       );
                     })}
                   </View>
-                </View>
-              ) : null}
+                )}
+              </View>
 
               <Pressable
                 style={styles.primaryBtn}
