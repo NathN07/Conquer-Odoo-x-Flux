@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { CloudRain, MapPin, Navigation, Sun } from 'lucide-react';
-import { Button, SolidCard } from './ui/primitives';
+import { CloudRain, MapPin, Sun } from 'lucide-react';
+import { SolidCard } from './ui/primitives';
 import { useI18n } from '../lib/i18n-context';
+import { supabase } from '../lib/supabase';
 
 interface WeatherDay {
   date: string;
   maxTemp: number;
   rainMm: number;
+}
+
+interface LiveOperatorLoc {
+  operator_id: string;
+  lat: number;
+  lng: number;
+  is_sharing: boolean;
+  updated_at: string;
 }
 
 const VILLAGE_PINS: Array<{ name: string; lat: number; lng: number }> = [
@@ -22,8 +31,8 @@ export function LiveMapAndWeather() {
   const { lang } = useI18n();
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const [sharingLoc, setSharingLoc] = useState(false);
-  const [myCoords, setMyCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const opLayerRef = useRef<L.LayerGroup | null>(null);
+  const [liveOps, setLiveOps] = useState<LiveOperatorLoc[]>([]);
   const [currentTemp, setCurrentTemp] = useState<number | null>(null);
   const [forecast, setForecast] = useState<WeatherDay[]>([]);
 
@@ -45,35 +54,62 @@ export function LiveMapAndWeather() {
         .bindPopup(`<b>${v.name}</b>`);
     });
 
+    opLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     return () => {
       map.remove();
       mapRef.current = null;
+      opLayerRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (!sharingLoc || !navigator.geolocation) return;
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setMyCoords(coords);
-        if (mapRef.current) {
-          L.circleMarker([coords.lat, coords.lng], {
-            radius: 8,
-            color: '#D97706',
-            fillColor: '#F59E0B',
-            fillOpacity: 0.9,
-          })
-            .addTo(mapRef.current)
-            .bindPopup('Live Operator Location');
-        }
-      },
-      () => setSharingLoc(false),
-      { enableHighAccuracy: true, maximumAge: 10000 },
-    );
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, [sharingLoc]);
+    if (!supabase) return;
+    const loadOps = async () => {
+      if (!supabase) return;
+      const { data } = await supabase
+        .from('operator_live_locations')
+        .select('operator_id, lat, lng, is_sharing, updated_at')
+        .eq('is_sharing', true);
+      if (Array.isArray(data)) setLiveOps(data as LiveOperatorLoc[]);
+    };
+    void loadOps();
+
+    const channel = supabase
+      .channel('operator-live-loc')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'operator_live_locations' },
+        () => {
+          void loadOps();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!opLayerRef.current) return;
+    opLayerRef.current.clearLayers();
+    liveOps.forEach((op) => {
+      const updatedIst = new Date(op.updated_at).toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      L.circleMarker([op.lat, op.lng], {
+        radius: 9,
+        color: '#D97706',
+        fillColor: '#F59E0B',
+        fillOpacity: 0.95,
+      })
+        .addTo(opLayerRef.current!)
+        .bindPopup(`<b>Live Operator</b><br/>Updated: ${updatedIst} IST`);
+    });
+  }, [liveOps]);
 
   useEffect(() => {
     fetch(
@@ -106,26 +142,10 @@ export function LiveMapAndWeather() {
             <MapPin className="h-4 w-4 text-[#1B4D3E]" />
             {lang === 'hi' ? 'लाइव मानचित्र (गाँव व ऑपरेटर)' : 'Live Map (Villages & Operators)'}
           </h2>
-          <Button
-            size="sm"
-            variant={sharingLoc ? 'amber' : 'secondary'}
-            onClick={() => setSharingLoc((s) => !s)}
-          >
-            <Navigation className="h-3.5 w-3.5" />
-            {sharingLoc
-              ? lang === 'hi'
-                ? 'लोकेशन रोकें'
-                : 'Stop Sharing'
-              : lang === 'hi'
-                ? 'लोकेशन साझा करें'
-                : 'Share Location'}
-          </Button>
+          <span className="text-xs font-semibold text-[var(--text-muted)]">
+            {liveOps.length} {lang === 'hi' ? 'ऑपरेटर लाइव' : 'operator(s) live'}
+          </span>
         </div>
-        {myCoords ? (
-          <p className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
-            Live GPS: {myCoords.lat.toFixed(4)}, {myCoords.lng.toFixed(4)}
-          </p>
-        ) : null}
         <div ref={mapElRef} className="h-64 w-full rounded-xl overflow-hidden border border-[var(--border-subtle)]" />
       </SolidCard>
 
