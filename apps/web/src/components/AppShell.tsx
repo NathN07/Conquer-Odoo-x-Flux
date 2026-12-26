@@ -37,6 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/scheduler', labelKey: 'navScheduler', icon: CalendarClock, roles: ['owner', 'manager', 'staff'] },
   { to: '/job-card', labelKey: 'navJobCard', icon: ClipboardCheck, roles: ['owner', 'manager', 'staff', 'operator'] },
   { to: '/billing', labelKey: 'navBilling', icon: ReceiptIndianRupee, roles: ['owner', 'manager', 'staff'] },
+  { to: '/farmers', labelKey: 'navFarmers' as TranslationKey, icon: Users, roles: ['owner', 'manager', 'staff'] },
   { to: '/tools', labelKey: 'navTools', icon: Hammer, roles: ['owner', 'manager', 'staff'] },
   { to: '/maintenance', labelKey: 'navMaintenance', icon: Wrench, roles: ['owner', 'manager', 'staff', 'mechanic'] },
   { to: '/whatsapp', labelKey: 'navWhatsApp', icon: MessageSquare, roles: ['owner', 'manager', 'staff'] },

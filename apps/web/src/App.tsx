@@ -8,6 +8,7 @@ import { I18nProvider } from './lib/i18n';
 import { isSupabaseConfigured } from './lib/supabase';
 import { ThemeProvider } from './lib/theme';
 import { BillingPage } from './pages/BillingPage';
+import { FarmersPage } from './pages/FarmersPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { InboxPage } from './pages/InboxPage';
 import { JobCardPage } from './pages/JobCardPage';
@@ -107,6 +108,10 @@ function AppRoutes() {
         <Route
           path="/billing"
           element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <BillingPage />}
+        />
+        <Route
+          path="/farmers"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <FarmersPage />}
         />
         <Route
           path="/tools"

@@ -77,6 +77,14 @@ Deno.serve(async (req) => {
 
     const email = `farmer_${cleanPhone}@farmer.dharti.internal`;
     if (farmer.user_id) {
+      const { data: existingAuth, error: getErr } = await admin.auth.admin.getUserById(farmer.user_id);
+      if (getErr || !existingAuth.user) throw getErr ?? new Error('Linked auth user not found');
+      if (existingAuth.user.email !== email) {
+        return new Response(
+          JSON.stringify({ error: 'Linked auth email does not match farmer phone.' }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        );
+      }
       const { error: updErr } = await admin.auth.admin.updateUserById(farmer.user_id, {
         password: cleanPin,
         email_confirm: true,

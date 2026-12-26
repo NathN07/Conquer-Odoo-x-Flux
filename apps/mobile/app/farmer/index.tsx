@@ -551,7 +551,7 @@ export default function FarmerPortalScreen() {
               />
               {villagesError ? (
                 <View style={{ gap: 6 }}>
-                  <Text style={styles.errorText}>{villagesError}</Text>
+                  <Text style={{ color: '#b91c1c', fontWeight: '600', fontSize: 12 }}>{villagesError}</Text>
                   <Pressable style={styles.secondaryBtn} onPress={() => void loadPublicVillages()}>
                     <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'पुनः प्रयास करें' : 'Retry'}</Text>
                   </Pressable>

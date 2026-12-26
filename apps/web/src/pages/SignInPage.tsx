@@ -49,6 +49,12 @@ export function SignInPage() {
   const [farmerVillageId, setFarmerVillageId] = useState('');
   const [villages, setVillages] = useState<Array<{ id: string; name_en: string; name_hi: string }>>([]);
   const [farmerAuthed, setFarmerAuthed] = useState(false);
+  const [farmerService, setFarmerService] = useState('tractor_rotavator');
+  const [farmerCrop, setFarmerCrop] = useState('Soybean');
+  const [farmerAcres, setFarmerAcres] = useState('2.5');
+  const [farmerDate, setFarmerDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [farmerSlots, setFarmerSlots] = useState<Array<{ label: string; available: boolean }>>([]);
+  const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [farmerRequests, setFarmerRequests] = useState<Array<{ id: string; service_type: string; status: string; preferred_date: string }>>([]);
 
   useEffect(() => {
@@ -579,7 +585,7 @@ export function SignInPage() {
             {cardMode === 'farmer' && farmerAuthed ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs font-bold">
-                  <span>{farmerName || farmerPhone}</span>
+                  <span>{farmerFullName || farmerPhone}</span>
                   <button
                     type="button"
                     className="text-red-600 hover:underline"
