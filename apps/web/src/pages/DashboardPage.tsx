@@ -23,9 +23,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Badge, Button, GlassCard, SolidCard, StatePanel } from '../components/ui/primitives';
-import CorbelDashboard from '../components/ui/corbel-sales-dashboard';
 import { useI18n } from '../lib/i18n-context';
-import { useTheme } from '../lib/theme-context';
 import {
   fetchBillsAndPayments,
   fetchBookingRequests,
@@ -41,9 +39,7 @@ type PeriodFilter = 'today' | 'week' | 'season';
 
 export function DashboardPage() {
   const { lang, t } = useI18n();
-  const { theme } = useTheme();
   const [period, setPeriod] = useState<PeriodFilter>('season');
-  const [viewMode, setViewMode] = useState<'analytics' | 'operations'>('analytics');
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
 
@@ -293,59 +289,8 @@ export function DashboardPage() {
     setCopiedMsg(t('dashCopied'));
   };
 
-  if (viewMode === 'analytics') {
-    return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-full bg-[var(--surface-glass)] p-1 border border-[var(--border-subtle)]">
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => setViewMode('analytics')}
-            >
-              {lang === 'hi' ? 'एनालिटिक्स डैशबोर्ड' : 'Analytics Dashboard'}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setViewMode('operations')}
-            >
-              {lang === 'hi' ? 'ऑपरेशंस और बकाया' : 'Operations & Dues'}
-            </Button>
-          </div>
-        </div>
-        <div className="overflow-hidden rounded-3xl border border-[var(--border-subtle)]">
-          <CorbelDashboard
-            storeName="Dharti Agri Rentals"
-            ownerName="Owner"
-            palette="sage"
-            theme={theme}
-          />
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-full bg-[var(--surface-glass)] p-1 border border-[var(--border-subtle)]">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setViewMode('analytics')}
-          >
-            {lang === 'hi' ? 'एनालिटिक्स डैशबोर्ड' : 'Analytics Dashboard'}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => setViewMode('operations')}
-          >
-            {lang === 'hi' ? 'ऑपरेशंस और बकाया' : 'Operations & Dues'}
-          </Button>
-        </div>
-      </div>
       {/* Deep Leaf Green Hero Band */}
       <div className="rounded-3xl bg-gradient-to-br from-[#0A241B] via-[#1B4D3E] to-[#246450] p-6 sm:p-8 text-white shadow-lg">
         <div className="flex flex-wrap items-start justify-between gap-4">
