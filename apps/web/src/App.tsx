@@ -12,6 +12,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { InboxPage } from './pages/InboxPage';
 import { JobCardPage } from './pages/JobCardPage';
 import { MaintenancePage } from './pages/MaintenancePage';
+import { ManagerHomePage } from './pages/ManagerHomePage';
 import { SchedulerPage } from './pages/SchedulerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
@@ -72,7 +73,13 @@ function AppRoutes() {
 
   const role = staffProfile?.role;
   const homePath =
-    role === 'operator' ? '/job-card' : role === 'mechanic' ? '/maintenance' : '/';
+    role === 'operator'
+      ? '/job-card'
+      : role === 'mechanic'
+        ? '/maintenance'
+        : role === 'manager' || role === 'staff'
+          ? '/manager'
+          : '/';
 
   return (
     <AppShell>
@@ -80,6 +87,10 @@ function AppRoutes() {
         <Route
           path="/"
           element={homePath !== '/' ? <Navigate to={homePath} replace /> : <DashboardPage />}
+        />
+        <Route
+          path="/manager"
+          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <ManagerHomePage />}
         />
         <Route
           path="/inbox"
@@ -111,7 +122,7 @@ function AppRoutes() {
         />
         <Route
           path="/settings"
-          element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <SettingsPage />}
+          element={role !== 'owner' ? <Navigate to={homePath} replace /> : <SettingsPage />}
         />
         <Route
           path="/staff"
