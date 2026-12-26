@@ -52,6 +52,24 @@ export default function OperatorHomeScreen() {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
+  // Staff registration & role-based home state
+  const [staffAuthMode, setStaffAuthMode] = useState<'signin' | 'register'>('signin');
+  const [regName, setRegName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regRole, setRegRole] = useState<'manager' | 'operator' | 'mechanic'>('operator');
+  const [regNotice, setRegNotice] = useState<string | null>(null);
+  const [staffProfile, setStaffProfile] = useState<{
+    id: string;
+    full_name: string;
+    role: string;
+    approval_status: string;
+    is_active: boolean;
+  } | null>(null);
+  const [pendingStaff, setPendingStaff] = useState<Array<{ id: string; full_name: string; phone: string; requested_role: string | null }>>([]);
+  const [inboxRequests, setInboxRequests] = useState<Array<{ id: string; service_type: string; status: string; preferred_date: string | null }>>([]);
+  const [breakdowns, setBreakdowns] = useState<Array<{ id: string; issue_summary: string; status: string }>>([]);
+  const [serviceDueMachines, setServiceDueMachines] = useState<Array<{ id: string; code: string; name: string; engine_hours: number; next_service_hours: number }>>([]);
+
   const refreshOfflineQueue = useCallback(() => {
     setOfflineQueue(listOfflineJobs());
   }, []);
@@ -77,6 +95,51 @@ export default function OperatorHomeScreen() {
     refreshOfflineQueue();
   }, [refreshOfflineQueue]);
 
+  const loadStaffAndRoleData = useCallback(async (userId: string) => {
+    if (!supabase) return;
+    const { data: prof } = await supabase
+      .from('staff_profiles')
+      .select('id, full_name, role, approval_status, is_active')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    const p = prof as typeof staffProfile;
+    setStaffProfile(p);
+    if (!p || p.approval_status !== 'approved' || !p.is_active) return;
+
+    if (p.role === 'owner') {
+      const { data: pend } = await supabase
+        .from('staff_profiles')
+        .select('id, full_name, phone, requested_role')
+        .eq('approval_status', 'pending')
+        .order('created_at', { ascending: false });
+      setPendingStaff((pend ?? []) as typeof pendingStaff);
+    } else if (p.role === 'manager' || p.role === 'staff') {
+      const { data: reqs } = await supabase
+        .from('booking_requests')
+        .select('id, service_type, status, preferred_date')
+        .eq('status', 'new')
+        .order('created_at', { ascending: false })
+        .limit(10);
+      setInboxRequests((reqs ?? []) as typeof inboxRequests);
+    } else if (p.role === 'mechanic') {
+      const { data: bds } = await supabase
+        .from('breakdowns')
+        .select('id, issue_summary, status')
+        .in('status', ['open', 'in_progress'])
+        .limit(10);
+      setBreakdowns((bds ?? []) as typeof breakdowns);
+      const { data: mach } = await supabase
+        .from('machines')
+        .select('id, code, name, engine_hours, next_service_hours');
+      const due = ((mach ?? []) as typeof serviceDueMachines).filter(
+        (m) => Number(m.engine_hours) >= Number(m.next_service_hours),
+      );
+      setServiceDueMachines(due);
+    }
+    await fetchAssignedJobs();
+  }, [fetchAssignedJobs]);
+
   useEffect(() => {
     if (!supabase) {
       setAuthLoading(false);
@@ -85,14 +148,15 @@ export default function OperatorHomeScreen() {
     void supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       setAuthLoading(false);
-      if (data.session) void fetchAssignedJobs();
+      if (data.session?.user) void loadStaffAndRoleData(data.session.user.id);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_ev, next) => {
       setSession(next);
-      if (next) void fetchAssignedJobs();
+      if (next?.user) void loadStaffAndRoleData(next.user.id);
+      else setStaffProfile(null);
     });
     return () => sub.subscription.unsubscribe();
-  }, [fetchAssignedJobs]);
+  }, [loadStaffAndRoleData]);
 
   useFocusEffect(
     useCallback(() => {
@@ -108,12 +172,54 @@ export default function OperatorHomeScreen() {
     if (!supabase) return;
     setSigningIn(true);
     setAuthError(null);
+    setRegNotice(null);
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
     if (error) setAuthError(error.message);
     setSigningIn(false);
+  };
+
+  const handleRequestAccess = async () => {
+    if (!supabase) return;
+    setSigningIn(true);
+    setAuthError(null);
+    setRegNotice(null);
+    const { data, error: signUpErr } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+    });
+    if (signUpErr) {
+      setAuthError(signUpErr.message);
+      setSigningIn(false);
+      return;
+    }
+    if (data.session) {
+      const { error: rpcErr } = await supabase.rpc('request_staff_access', {
+        p_full_name: regName.trim(),
+        p_phone: regPhone.trim(),
+        p_email: email.trim(),
+        p_requested_role: regRole,
+      });
+      if (rpcErr) setAuthError(rpcErr.message);
+      else setRegNotice('Access requested. Pending owner approval.');
+    } else {
+      setRegNotice('Account created. Verify email, then sign in.');
+    }
+    setSigningIn(false);
+  };
+
+  const handleOwnerApprove = async (id: string, role: string) => {
+    if (!supabase) return;
+    await supabase.rpc('approve_staff_request', { p_staff_id: id, p_assigned_role: role });
+    if (session?.user) await loadStaffAndRoleData(session.user.id);
+  };
+
+  const handleOwnerReject = async (id: string) => {
+    if (!supabase) return;
+    await supabase.rpc('reject_staff_request', { p_staff_id: id });
+    if (session?.user) await loadStaffAndRoleData(session.user.id);
   };
 
   const handleSignOut = async () => {
@@ -210,7 +316,44 @@ export default function OperatorHomeScreen() {
                 : 'Sign in with your operator account to view assigned field jobs.'}
             </Text>
 
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+              <Pressable
+                style={[styles.secondaryBtn, staffAuthMode === 'signin' && { backgroundColor: '#1B4D3E' }]}
+                onPress={() => { setStaffAuthMode('signin'); setAuthError(null); setRegNotice(null); }}
+              >
+                <Text style={[styles.secondaryBtnText, staffAuthMode === 'signin' && { color: '#fff' }]}>Sign In</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.secondaryBtn, staffAuthMode === 'register' && { backgroundColor: '#1B4D3E' }]}
+                onPress={() => { setStaffAuthMode('register'); setAuthError(null); setRegNotice(null); }}
+              >
+                <Text style={[styles.secondaryBtnText, staffAuthMode === 'register' && { color: '#fff' }]}>Request Access</Text>
+              </Pressable>
+            </View>
+
             {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
+            {regNotice ? <Text style={{ color: '#1B4D3E', fontWeight: '700' }}>{regNotice}</Text> : null}
+
+            {staffAuthMode === 'register' ? (
+              <>
+                <Text style={styles.label}>Full Name</Text>
+                <TextInput style={styles.input} value={regName} onChangeText={setRegName} placeholder="Ramesh Verma" />
+                <Text style={styles.label}>Phone</Text>
+                <TextInput style={styles.input} keyboardType="phone-pad" value={regPhone} onChangeText={setRegPhone} placeholder="9826100001" />
+                <Text style={styles.label}>Requested Role</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {(['operator', 'manager', 'mechanic'] as const).map((r) => (
+                    <Pressable
+                      key={r}
+                      style={[styles.secondaryBtn, regRole === r && { backgroundColor: '#1B4D3E' }]}
+                      onPress={() => setRegRole(r)}
+                    >
+                      <Text style={[styles.secondaryBtnText, regRole === r && { color: '#fff' }]}>{r}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : null}
 
             <Text style={styles.label}>Email</Text>
             <TextInput
@@ -230,11 +373,11 @@ export default function OperatorHomeScreen() {
             />
             <Pressable
               style={styles.primaryBtn}
-              onPress={() => void handleSignIn()}
+              onPress={() => void (staffAuthMode === 'signin' ? handleSignIn() : handleRequestAccess())}
               disabled={signingIn}
             >
               <Text style={styles.primaryBtnText}>
-                {signingIn ? '...' : lang === 'hi' ? 'लॉगिन करें' : 'Sign In'}
+                {signingIn ? '...' : staffAuthMode === 'signin' ? 'Sign In' : 'Request Access'}
               </Text>
             </Pressable>
           </View>
@@ -261,6 +404,22 @@ export default function OperatorHomeScreen() {
     );
   }
 
+  if (!staffProfile || staffProfile.approval_status !== 'approved' || !staffProfile.is_active) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Access Pending Approval</Text>
+        <Text style={styles.muted}>
+          {staffProfile?.approval_status === 'rejected'
+            ? 'Your access request was rejected by the owner.'
+            : 'Your staff account is pending owner approval. No data access until approved.'}
+        </Text>
+        <Pressable style={[styles.primaryBtn, { marginTop: 16 }]} onPress={() => void handleSignOut()}>
+          <Text style={styles.primaryBtnText}>Sign Out</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -277,6 +436,68 @@ export default function OperatorHomeScreen() {
           <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'लॉगआउट' : 'Sign Out'}</Text>
         </Pressable>
       </View>
+
+      {staffProfile.role === 'owner' ? (
+        <View style={styles.card}>
+          <Text style={styles.title}>Owner Home · {staffProfile.full_name}</Text>
+          <Text style={styles.muted}>
+            Active Jobs: {jobs.length} · Pending Staff Approvals: {pendingStaff.length}
+          </Text>
+          {pendingStaff.map((p) => (
+            <View key={p.id} style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e5e7eb', gap: 6 }}>
+              <Text style={{ fontWeight: '700' }}>{p.full_name} ({p.phone})</Text>
+              <Text style={styles.muted}>Requested: {p.requested_role ?? 'operator'}</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable
+                  style={[styles.primaryBtn, { flex: 1 }]}
+                  onPress={() => void handleOwnerApprove(p.id, p.requested_role ?? 'operator')}
+                >
+                  <Text style={styles.primaryBtnText}>Approve</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.secondaryBtn, { flex: 1 }]}
+                  onPress={() => void handleOwnerReject(p.id)}
+                >
+                  <Text style={styles.secondaryBtnText}>Reject</Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {staffProfile.role === 'manager' || staffProfile.role === 'staff' ? (
+        <View style={styles.card}>
+          <Text style={styles.title}>Manager Home · Inbox & Schedule</Text>
+          <Text style={styles.muted}>
+            New Requests: {inboxRequests.length} · Scheduled Jobs: {jobs.length}
+          </Text>
+          {inboxRequests.map((r) => (
+            <Text key={r.id} style={styles.muted}>
+              • {r.service_type} ({r.preferred_date ?? 'TBD'}) — {r.status}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+
+      {staffProfile.role === 'mechanic' ? (
+        <View style={styles.card}>
+          <Text style={styles.title}>Mechanic Home · Breakdowns & Service</Text>
+          <Text style={styles.muted}>
+            Open Breakdowns: {breakdowns.length} · Service Due Machines: {serviceDueMachines.length}
+          </Text>
+          {breakdowns.map((b) => (
+            <Text key={b.id} style={styles.errorText}>
+              • {b.issue_summary} ({b.status})
+            </Text>
+          ))}
+          {serviceDueMachines.map((m) => (
+            <Text key={m.id} style={styles.muted}>
+              • {m.code} ({m.name}): {m.engine_hours} / {m.next_service_hours} hrs
+            </Text>
+          ))}
+        </View>
+      ) : null}
 
       {offlineQueue.length > 0 ? (
         <View style={styles.amberCard}>
