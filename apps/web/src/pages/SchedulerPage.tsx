@@ -22,6 +22,8 @@ import { useAuth } from '../lib/auth-context';
 export function SchedulerPage() {
   const [searchParams] = useSearchParams();
   const initialRequestId = searchParams.get('requestId') ?? '';
+  const initialDateParam = searchParams.get('date') ?? '';
+  const initialDateValid = /^\d{4}-\d{2}-\d{2}$/.test(initialDateParam) ? initialDateParam : '';
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
@@ -57,6 +59,7 @@ export function SchedulerPage() {
   const [attachmentId, setAttachmentId] = useState('');
   const [operatorId, setOperatorId] = useState('');
   const [startLocal, setStartLocal] = useState(() => {
+    if (initialDateValid) return `${initialDateValid}T09:00`;
     const d = new Date();
     d.setDate(d.getDate() + 1);
     d.setHours(8, 0, 0, 0);
@@ -103,6 +106,7 @@ export function SchedulerPage() {
   };
 
   const [calendarDate, setCalendarDate] = useState(() => {
+    if (initialDateValid) return initialDateValid;
     const d = new Date();
     d.setDate(d.getDate() + 1);
     return d.toISOString().slice(0, 10);

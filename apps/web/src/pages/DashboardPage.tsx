@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button, GlassCard, SolidCard, StatePanel } from '../components/ui/primitives';
 import { LiveMapAndWeather } from '../components/LiveMapAndWeather';
+import { SevenDayScheduleCalendar } from '../components/SevenDayScheduleCalendar';
 import { useI18n } from '../lib/i18n-context';
 import {
   fetchBillsAndPayments,
@@ -548,6 +549,11 @@ export function DashboardPage() {
           ))}
         </div>
       </SolidCard>
+
+      <SevenDayScheduleCalendar
+        bookings={bookingsQuery.data ?? []}
+        requests={requestsQuery.data ?? []}
+      />
 
       {/* Who Owes Us + Recharts Analytics */}
       <div className="grid gap-6 lg:grid-cols-3">

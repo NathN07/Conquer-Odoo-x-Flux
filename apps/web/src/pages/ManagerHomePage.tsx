@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, ClipboardCheck, Inbox } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { LiveMapAndWeather } from '../components/LiveMapAndWeather';
+import { SevenDayScheduleCalendar } from '../components/SevenDayScheduleCalendar';
 import { Badge, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import { useI18n } from '../lib/i18n-context';
 import {
@@ -45,9 +46,12 @@ export function ManagerHomePage() {
   }
 
   const newRequests = (requestsQuery.data ?? []).filter((r) => r.status === 'new');
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const todayBookings = (bookingsQuery.data ?? []).filter(
-    (b) => b.scheduled_start?.slice(0, 10) === todayIso && b.status !== 'cancelled',
+    (b) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+        new Date(b.scheduled_start),
+      ) === todayIso && b.status !== 'cancelled',
   );
   const pendingReviews = (jobCardsQuery.data ?? []).filter(
     (j) => j.manager_review_status === 'pending',
@@ -133,6 +137,11 @@ export function ManagerHomePage() {
           </div>
         )}
       </SolidCard>
+
+      <SevenDayScheduleCalendar
+        bookings={bookingsQuery.data ?? []}
+        requests={requestsQuery.data ?? []}
+      />
 
       <LiveMapAndWeather />
     </div>
