@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+const require = createRequire(resolve(process.cwd(), 'apps/web/package.json'));
+const { createClient } = require('@supabase/supabase-js');
+
+function loadEnvFiles() {
+  const merged = { ...process.env };
+  const candidates = [
+    resolve(process.cwd(), '.env'),
+    resolve(process.cwd(), '.env.local'),
+    resolve(process.cwd(), 'apps/web/.env.local'),
+  ];
+  for (const file of candidates) {
+    if (!existsSync(file)) continue;
+    const raw = readFileSync(file, 'utf8');
+    for (const line of raw.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim();
+      if (!merged[key]) merged[key] = val;
+    }
+  }
+  return merged;
+}
+
+const env = loadEnvFiles();
+const url = env.VITE_SUPABASE_URL;
+const key = env.VITE_SUPABASE_ANON_KEY;
+const password = env.DEMO_USER_PASSWORD;
+
+if (!url || !key) {
+  throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in ignored .env.local');
+}
+if (!password) {
+  throw new Error(
+    'Missing DEMO_USER_PASSWORD. Export DEMO_USER_PASSWORD in your shell or ignored .env.local before running.',
+  );
+}
+
+async function loginAs(email) {
+  const client = createClient(url, key, { auth: { persistSession: false } });
+  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  assert.equal(error, null, `Login failed for ${email}: ${error?.message}`);
+  assert.ok(data.session, `No session returned for ${email}`);
+  return client;
+}
+
+const anonClient = createClient(url, key, { auth: { persistSession: false } });
+const { data: anonFarmers } = await anonClient.from('farmers').select('id');
+assert.equal((anonFarmers ?? []).length, 0, 'Anon must see 0 farmers');
+const { data: anonBills } = await anonClient.from('bills').select('id');
+assert.equal((anonBills ?? []).length, 0, 'Anon must see 0 bills');
+console.log('✓ 1. Anon RLS isolation verified');
+
+const ownerClient = await loginAs('owner@dharti-demo.com');
+const managerClient = await loginAs('manager@dharti-demo.com');
+const operatorClient = await loginAs('operator@dharti-demo.com');
+const mechanicClient = await loginAs('mechanic@dharti-demo.com');
+console.log('✓ 2. All 4 demo logins verified');
+
+const { data: opBookings, error: opBErr } = await operatorClient.from('bookings').select('id');
+assert.equal(opBErr, null);
+const opBookingIds = (opBookings ?? []).map((b) => b.id);
+assert.ok(opBookingIds.includes('00000000-0000-4000-8010-000000000001'));
+assert.ok(!opBookingIds.includes('00000000-0000-4000-8010-000000000003'));
+
+const { data: opBills } = await operatorClient.from('bills').select('id');
+assert.equal((opBills ?? []).length, 0);
+const { data: mechBills } = await mechanicClient.from('bills').select('id');
+assert.equal((mechBills ?? []).length, 0);
+const { data: mechFarmers } = await mechanicClient.from('farmers').select('id');
+assert.equal((mechFarmers ?? []).length, 0);
+
+const { data: mgrSettingsUp } = await managerClient
+  .from('owner_settings')
+  .update({ updated_at: new Date().toISOString() })
+  .eq('id', 1)
+  .select('id');
+assert.equal((mgrSettingsUp ?? []).length, 0);
+
+const { data: ownSettingsUp, error: ownSettingsErr } = await ownerClient
+  .from('owner_settings')
+  .update({ updated_at: new Date().toISOString() })
+  .eq('id', 1)
+  .select('id');
+assert.equal(ownSettingsErr, null);
+assert.equal((ownSettingsUp ?? []).length, 1);
+console.log('✓ 3. Live RLS policies verified across all 4 roles');
+
+const FARMER_ID = '00000000-0000-4000-8006-000000000001';
+const FIELD_ID = '00000000-0000-4000-8007-000000000001';
+const VILLAGE_ID = '00000000-0000-4000-8001-000000000001';
+const TR04 = '00000000-0000-4000-8003-000000000004';
+const TR05 = '00000000-0000-4000-8003-000000000005';
+const SD02 = '00000000-0000-4000-8003-000000000012';
+const OP01 = '00000000-0000-4000-8002-000000000011';
+const OP02 = '00000000-0000-4000-8002-000000000012';
+
+const createdIds = [];
+try {
+  const { data: b1, error: b1Err } = await managerClient
+    .from('bookings')
+    .insert({
+      farmer_id: FARMER_ID,
+      field_id: FIELD_ID,
+      village_id: VILLAGE_ID,
+      service_type: 'seed_drill',
+      machine_id: TR04,
+      attachment_machine_id: SD02,
+      operator_id: OP01,
+      scheduled_start: '2027-07-10T08:00:00Z',
+      scheduled_end: '2027-07-10T10:00:00Z',
+      travel_buffer_minutes: 30,
+      frozen_rate_paise: 90000,
+      rate_unit: 'per_acre',
+      status: 'confirmed',
+    })
+    .select('id')
+    .single();
+  assert.equal(b1Err, null, b1Err?.message);
+  createdIds.push(b1.id);
+
+  const { error: errMachine } = await managerClient.from('bookings').insert({
+    farmer_id: FARMER_ID,
+    field_id: FIELD_ID,
+    village_id: VILLAGE_ID,
+    service_type: 'tractor_rotavator',
+    machine_id: TR04,
+    operator_id: OP02,
+    scheduled_start: '2027-07-10T10:15:00Z',
+    scheduled_end: '2027-07-10T11:15:00Z',
+    travel_buffer_minutes: 30,
+    frozen_rate_paise: 100000,
+    rate_unit: 'per_hour',
+    status: 'confirmed',
+  });
+  assert.equal(errMachine?.code, '23P01');
+
+  const { error: errOperator } = await managerClient.from('bookings').insert({
+    farmer_id: FARMER_ID,
+    field_id: FIELD_ID,
+    village_id: VILLAGE_ID,
+    service_type: 'tractor_rotavator',
+    machine_id: TR05,
+    operator_id: OP01,
+    scheduled_start: '2027-07-10T09:00:00Z',
+    scheduled_end: '2027-07-10T11:00:00Z',
+    travel_buffer_minutes: 30,
+    frozen_rate_paise: 100000,
+    rate_unit: 'per_hour',
+    status: 'confirmed',
+  });
+  assert.equal(errOperator?.code, '23P01');
+
+  const { error: errAttachment } = await managerClient.from('bookings').insert({
+    farmer_id: FARMER_ID,
+    field_id: FIELD_ID,
+    village_id: VILLAGE_ID,
+    service_type: 'seed_drill',
+    machine_id: TR05,
+    attachment_machine_id: SD02,
+    operator_id: OP02,
+    scheduled_start: '2027-07-10T09:30:00Z',
+    scheduled_end: '2027-07-10T11:30:00Z',
+    travel_buffer_minutes: 30,
+    frozen_rate_paise: 90000,
+    rate_unit: 'per_acre',
+    status: 'confirmed',
+  });
+  assert.equal(errAttachment?.code, '23P01');
+  console.log('✓ 4. Live double-booking prevention (23P01) verified');
+} finally {
+  if (createdIds.length > 0) {
+    await managerClient.from('bookings').delete().in('id', createdIds);
+  }
+}
+
+const pngBase64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const testPhotoPath = `verify-live/${Date.now()}.png`;
+const { error: upErr } = await operatorClient.storage
+  .from('job-photos')
+  .upload(testPhotoPath, Buffer.from(pngBase64, 'base64'), {
+    contentType: 'image/png',
+    upsert: true,
+  });
+assert.equal(upErr, null, upErr?.message);
+
+const { data: signedData, error: signErr } = await operatorClient.storage
+  .from('job-photos')
+  .createSignedUrl(testPhotoPath, 60);
+assert.equal(signErr, null, signErr?.message);
+const imgResp = await fetch(signedData.signedUrl);
+assert.equal(imgResp.status, 200);
+await ownerClient.storage.from('job-photos').remove([testPhotoPath]);
+console.log('✓ 5. Live Storage upload & signed URL verified');
