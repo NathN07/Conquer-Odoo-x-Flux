@@ -31,7 +31,8 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', labelKey: 'navDashboard', icon: LayoutDashboard, roles: ['owner', 'manager', 'staff'] },
+  { to: '/', labelKey: 'navDashboard', icon: LayoutDashboard, roles: ['owner'] },
+  { to: '/manager', labelKey: 'navDashboard', icon: LayoutDashboard, roles: ['manager', 'staff'] },
   { to: '/inbox', labelKey: 'navInbox', icon: Inbox, roles: ['owner', 'manager', 'staff'] },
   { to: '/scheduler', labelKey: 'navScheduler', icon: CalendarClock, roles: ['owner', 'manager', 'staff'] },
   { to: '/job-card', labelKey: 'navJobCard', icon: ClipboardCheck, roles: ['owner', 'manager', 'staff', 'operator'] },
@@ -40,7 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/maintenance', labelKey: 'navMaintenance', icon: Wrench, roles: ['owner', 'manager', 'staff', 'mechanic'] },
   { to: '/whatsapp', labelKey: 'navWhatsApp', icon: MessageSquare, roles: ['owner', 'manager', 'staff'] },
   { to: '/staff', labelKey: 'navStaff' as TranslationKey, icon: Users, roles: ['owner'] },
-  { to: '/settings', labelKey: 'navSettings', icon: Settings, roles: ['owner', 'manager', 'staff'] },
+  { to: '/settings', labelKey: 'navSettings', icon: Settings, roles: ['owner'] },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -114,6 +115,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Badge tone="amber">{t('whatsappSimulate')}</Badge>
             <Badge tone="mint">{t('noGstNotice')}</Badge>
           </div>
+          <div className="text-[11px] font-medium text-[var(--text-muted)] px-1">
+            {new Date().toLocaleString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}{' '}
+            IST
+          </div>
           <div className="flex gap-2 mt-2">
             <Button
               variant="secondary"
@@ -144,6 +155,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex flex-wrap gap-1.5">
             <Badge tone="amber">{t('whatsappSimulate')}</Badge>
             <Badge tone="mint">{t('noGstNotice')}</Badge>
+          </div>
+          <div className="text-[11px] font-medium text-[var(--text-muted)] px-1">
+            {new Date().toLocaleString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}{' '}
+            IST
           </div>
           <div className="flex gap-2">
             <Button variant="secondary" size="sm" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}>
