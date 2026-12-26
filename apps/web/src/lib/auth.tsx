@@ -12,9 +12,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return;
     const { data, error } = await supabase
       .from('staff_profiles')
-      .select('id, full_name, phone, role, hourly_pay_paise, is_available')
+      .select('id, full_name, phone, role, hourly_pay_paise, is_available, approval_status, is_active')
       .eq('user_id', userId)
-      .eq('is_active', true)
       .maybeSingle();
 
     if (!error && data) {

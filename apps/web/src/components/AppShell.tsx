@@ -15,6 +15,7 @@ import {
   Wrench,
   Hammer,
   LogOut,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth-context';
 import { cn } from '../lib/cn';
@@ -38,6 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/tools', labelKey: 'navTools', icon: Hammer, roles: ['owner', 'manager', 'staff'] },
   { to: '/maintenance', labelKey: 'navMaintenance', icon: Wrench, roles: ['owner', 'manager', 'staff', 'mechanic'] },
   { to: '/whatsapp', labelKey: 'navWhatsApp', icon: MessageSquare, roles: ['owner', 'manager', 'staff'] },
+  { to: '/staff', labelKey: 'navStaff' as TranslationKey, icon: Users, roles: ['owner'] },
   { to: '/settings', labelKey: 'navSettings', icon: Settings, roles: ['owner', 'manager', 'staff'] },
 ];
 

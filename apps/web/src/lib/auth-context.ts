@@ -9,6 +9,8 @@ export interface StaffProfileSummary {
   role: StaffRole;
   hourly_pay_paise: number;
   is_available: boolean;
+  approval_status?: 'pending' | 'approved' | 'rejected';
+  is_active?: boolean;
 }
 
 export interface AuthContextValue {

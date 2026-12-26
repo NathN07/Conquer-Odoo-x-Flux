@@ -15,6 +15,7 @@ import { MaintenancePage } from './pages/MaintenancePage';
 import { SchedulerPage } from './pages/SchedulerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
+import { StaffPage } from './pages/StaffPage';
 import { ToolsPage } from './pages/ToolsPage';
 import { WhatsAppPage } from './pages/WhatsAppPage';
 
@@ -28,7 +29,7 @@ const queryClient = new QueryClient({
 });
 
 function AppRoutes() {
-  const { user, staffProfile, loading } = useAuth();
+  const { user, staffProfile, loading, signOut } = useAuth();
 
   if (isSupabaseConfigured && loading) {
     return (
@@ -40,6 +41,33 @@ function AppRoutes() {
 
   if (isSupabaseConfigured && !user) {
     return <SignInPage />;
+  }
+
+  if (
+    isSupabaseConfigured &&
+    user &&
+    (!staffProfile || staffProfile.approval_status !== 'approved' || staffProfile.is_active === false)
+  ) {
+    const statusText =
+      staffProfile?.approval_status === 'rejected'
+        ? 'Your access request was rejected by the owner.'
+        : staffProfile?.is_active === false && staffProfile?.approval_status === 'approved'
+          ? 'Your staff account has been deactivated by the owner.'
+          : 'Your staff access request is pending owner approval. You have no data access until approved.';
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="w-full max-w-md space-y-4">
+          <StatePanel kind="empty" title="Access Pending Approval" message={statusText} />
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="w-full rounded-xl bg-[#1B4D3E] px-4 py-2.5 text-sm font-bold text-white"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const role = staffProfile?.role;
@@ -84,6 +112,10 @@ function AppRoutes() {
         <Route
           path="/settings"
           element={role === 'operator' || role === 'mechanic' ? <Navigate to={homePath} replace /> : <SettingsPage />}
+        />
+        <Route
+          path="/staff"
+          element={role !== 'owner' ? <Navigate to={homePath} replace /> : <StaffPage />}
         />
       </Routes>
     </AppShell>
