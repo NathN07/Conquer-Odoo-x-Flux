@@ -11,7 +11,7 @@ import { BillingPage } from './pages/BillingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { InboxPage } from './pages/InboxPage';
 import { JobCardPage } from './pages/JobCardPage';
-import { OverviewPage } from './pages/OverviewPage';
+import { MaintenancePage } from './pages/MaintenancePage';
 import { SchedulerPage } from './pages/SchedulerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
@@ -51,10 +51,7 @@ function AppRoutes() {
         <Route path="/job-card" element={<JobCardPage />} />
         <Route path="/billing" element={<BillingPage />} />
         <Route path="/tools" element={<ToolsPage />} />
-        <Route
-          path="/maintenance"
-          element={<OverviewPage sectionTitle="Fleet & Maintenance (Phase 5)" />}
-        />
+        <Route path="/maintenance" element={<MaintenancePage />} />
         <Route path="/whatsapp" element={<WhatsAppPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Routes>

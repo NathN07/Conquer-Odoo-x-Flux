@@ -460,3 +460,60 @@ export async function fetchToolsAndRentals() {
     rentals: (rentalsRes.data ?? []) as ToolRentalRow[],
   };
 }
+
+export interface SparePartRow {
+  id: string;
+  part_code: string;
+  name_en: string;
+  name_hi: string;
+  machine_category: string;
+  quantity_in_stock: number;
+  reorder_threshold: number;
+  unit_cost_paise: number;
+}
+
+export interface BreakdownRow {
+  id: string;
+  machine_id: string;
+  booking_id: string | null;
+  description: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  status: 'open' | 'acknowledged' | 'in_repair' | 'resolved';
+  reported_at: string;
+  resolved_at: string | null;
+  resolution_notes: string | null;
+  machines?: { code: string; name: string } | null;
+}
+
+export async function fetchMaintenanceData() {
+  const client = requireClient();
+  const [sparesRes, breakdownsRes, maintRes] = await Promise.all([
+    client.from('spare_parts').select('*').order('part_code'),
+    client
+      .from('breakdowns')
+      .select('*, machines(code, name)')
+      .order('reported_at', { ascending: false }),
+    client
+      .from('maintenance_logs')
+      .select('*, machines(code, name)')
+      .order('performed_at', { ascending: false })
+      .limit(30),
+  ]);
+  if (sparesRes.error) throw sparesRes.error;
+  if (breakdownsRes.error) throw breakdownsRes.error;
+  if (maintRes.error) throw maintRes.error;
+  return {
+    spareParts: (sparesRes.data ?? []) as SparePartRow[],
+    breakdowns: (breakdownsRes.data ?? []) as BreakdownRow[],
+    maintenanceLogs: (maintRes.data ?? []) as Array<{
+      id: string;
+      machine_id: string;
+      service_type: string;
+      engine_hours_at_service: number;
+      cost_paise: number;
+      notes: string | null;
+      performed_at: string;
+      machines?: { code: string; name: string } | null;
+    }>,
+  };
+}

@@ -237,3 +237,30 @@ assert.equal(settlement.refund_paise, 50000);
 // Cleanup test rental & WhatsApp messages
 await managerClient.from('tool_rentals').delete().eq('id', rentalId);
 console.log('✓ 6. Live Small Tools Desk checkout, overlap guard & deposit settlement verified');
+
+// 7. Fleet & Maintenance: breakdown alert (mechanic + waiting farmers) + service completion
+const CH02 = '00000000-0000-4000-8003-000000000022';
+const { data: bdRes, error: bdErr } = await operatorClient.rpc('report_machine_breakdown', {
+  p_machine_id: CH02,
+  p_booking_id: null,
+  p_description: 'Snapped drive belt during live test',
+  p_severity: 'critical',
+});
+assert.equal(bdErr, null, bdErr?.message);
+assert.equal(bdRes.mechanic_notified, true);
+assert.ok(bdRes.waiting_farmers_notified >= 1, 'Expected waiting farmer behind CH-02 to be notified');
+
+// Mechanic completes repair & resets CH-02 back to available
+const { error: srvErr } = await mechanicClient.rpc('complete_machine_service', {
+  p_machine_id: CH02,
+  p_service_type: 'repair',
+  p_spare_part_id: null,
+  p_spare_qty: 0,
+  p_cost_paise: 120000,
+  p_notes: 'Belt replaced in live test',
+});
+assert.equal(srvErr, null, srvErr?.message);
+
+// Cleanup test breakdown & maintenance log
+await ownerClient.from('breakdowns').delete().eq('id', bdRes.breakdown_id);
+console.log('✓ 7. Live Breakdown alert (mechanic + waiting farmers) & Mechanic repair verified');

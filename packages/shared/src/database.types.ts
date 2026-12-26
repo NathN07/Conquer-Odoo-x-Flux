@@ -1500,6 +1500,17 @@ export type Database = {
         }
         Returns: string
       }
+      complete_machine_service: {
+        Args: {
+          p_cost_paise?: number
+          p_machine_id: string
+          p_notes?: string
+          p_service_type?: string
+          p_spare_part_id?: string
+          p_spare_qty?: number
+        }
+        Returns: string
+      }
       generate_bill_for_job_card: {
         Args: { p_job_card_id: string }
         Returns: string
@@ -1512,6 +1523,15 @@ export type Database = {
           p_shift_hours: number
         }
         Returns: number
+      }
+      report_machine_breakdown: {
+        Args: {
+          p_booking_id?: string
+          p_description?: string
+          p_machine_id: string
+          p_severity?: string
+        }
+        Returns: Json
       }
       verify_job_otp: {
         Args: { p_job_card_id: string; p_otp: string }
