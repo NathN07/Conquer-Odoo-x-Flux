@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
 import { DEFAULT_OWNER_SETTINGS, SERVICE_CATALOG, formatInrFromPaise } from '@dharti/shared';
 import {
@@ -352,71 +353,153 @@ export function DashboardPage() {
         </SolidCard>
       ) : null}
 
-      {/* Glassmorphic KPI Cards with Icons */}
+      {/* Corbel-inspired Tinted KPI Tiles with Mini-Visuals */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <GlassCard className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.05 }}
+          whileHover={{ y: -3 }}
+          className="rounded-[22px] bg-[#D6E8F5] dark:bg-[#173042] p-5 text-[#14202a] dark:text-[#e8eef1] shadow-sm flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider opacity-75">
               {t('kpiBilled')}
-            </div>
-            <div className="mt-2 text-2xl font-extrabold">
-              {formatInrFromPaise(analytics.totalRevenuePaise)}
-            </div>
-            <div className="mt-1 text-xs text-[var(--text-muted)]">{t('kpiBilledSub')}</div>
+            </span>
+            <IndianRupee className="h-4 w-4 opacity-70" />
           </div>
-          <div className="rounded-xl bg-[#E2F5EC] dark:bg-[#18382C] p-2.5 text-[#1B4D3E] dark:text-[#4BB08E]">
-            <IndianRupee className="h-5 w-5" />
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <div className="text-2xl font-extrabold tracking-tight">
+                {formatInrFromPaise(analytics.totalRevenuePaise)}
+              </div>
+              <div className="mt-1 text-xs opacity-75">{t('kpiBilledSub')}</div>
+            </div>
+            <div className="flex h-10 items-end gap-1" aria-hidden="true">
+              {[42, 68, 95].map((h, idx) => (
+                <span
+                  key={idx}
+                  className="w-2.5 rounded-sm bg-[#14202a]/20 dark:bg-white/25 overflow-hidden flex items-end"
+                  style={{ height: '100%' }}
+                >
+                  <span
+                    className={`w-full rounded-sm ${idx === 2 ? 'bg-[#14202a] dark:bg-[#8ec3ea]' : 'bg-[#14202a]/45 dark:bg-white/50'}`}
+                    style={{ height: `${h}%` }}
+                  />
+                </span>
+              ))}
+            </div>
           </div>
-        </GlassCard>
+        </motion.div>
 
-        <GlassCard className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.12 }}
+          whileHover={{ y: -3 }}
+          className="rounded-[22px] bg-[#C9EAD9] dark:bg-[#163628] p-5 text-[#14202a] dark:text-[#e8eef1] shadow-sm flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider opacity-75">
               {t('kpiCollected')}
-            </div>
-            <div className="mt-2 text-2xl font-extrabold text-[#1B4D3E] dark:text-[#4BB08E]">
-              {formatInrFromPaise(analytics.totalCollectedPaise)}
-            </div>
-            <div className="mt-1 text-xs text-[var(--text-muted)]">{t('kpiCollectedSub')}</div>
+            </span>
+            <CheckCircle2 className="h-4 w-4 opacity-70" />
           </div>
-          <div className="rounded-xl bg-[#E2F5EC] dark:bg-[#18382C] p-2.5 text-[#1B4D3E] dark:text-[#4BB08E]">
-            <CheckCircle2 className="h-5 w-5" />
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <div className="text-2xl font-extrabold tracking-tight">
+                {formatInrFromPaise(analytics.totalCollectedPaise)}
+              </div>
+              <div className="mt-1 text-xs opacity-75">{t('kpiCollectedSub')}</div>
+            </div>
+            <svg viewBox="0 0 64 32" className="h-8 w-16 overflow-visible" aria-hidden="true">
+              <path
+                d="M2 26 L16 20 L28 22 L42 10 L54 13 L62 4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="opacity-80"
+              />
+              <circle cx="62" cy="4" r="3" fill="currentColor" />
+            </svg>
           </div>
-        </GlassCard>
+        </motion.div>
 
-        <GlassCard className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.19 }}
+          whileHover={{ y: -3 }}
+          className="rounded-[22px] bg-[#F3E5AB] dark:bg-[#3A2F11] p-5 text-[#14202a] dark:text-[#f5eedc] shadow-sm flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider opacity-75">
               {t('kpiQueue')}
-            </div>
-            <div className="mt-2 text-2xl font-extrabold">{openInbox}</div>
-            <div className="mt-1 text-xs text-[var(--text-muted)]">
-              {lang === 'hi'
-                ? `${activeBookingsCount} तय बुकिंग · ${pendingReviews} जांच बाकी`
-                : `${activeBookingsCount} scheduled · ${pendingReviews} review(s)`}
-            </div>
+            </span>
+            <Inbox className="h-4 w-4 opacity-70" />
           </div>
-          <div className="rounded-xl bg-[#FEF3C7] dark:bg-[#452408] p-2.5 text-[#D97706]">
-            <Inbox className="h-5 w-5" />
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <div className="text-2xl font-extrabold tracking-tight">{openInbox}</div>
+              <div className="mt-1 text-xs opacity-75">
+                {lang === 'hi'
+                  ? `${activeBookingsCount} तय बुकिंग · ${pendingReviews} जांच बाकी`
+                  : `${activeBookingsCount} scheduled · ${pendingReviews} review(s)`}
+              </div>
+            </div>
+            <span className="relative h-10 w-10 flex-none" aria-hidden="true">
+              <svg viewBox="0 0 40 40" className="h-full w-full -rotate-90">
+                <circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="4.5" />
+                <circle
+                  cx="20"
+                  cy="20"
+                  r="15"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeDasharray={`${Math.min(94, Math.max(20, openInbox * 15))} 100`}
+                />
+              </svg>
+            </span>
           </div>
-        </GlassCard>
+        </motion.div>
 
-        <GlassCard className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.26 }}
+          whileHover={{ y: -3 }}
+          className="rounded-[22px] bg-[#F6C8BA] dark:bg-[#422019] p-5 text-[#14202a] dark:text-[#fceae6] shadow-sm flex flex-col justify-between gap-3"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider opacity-75">
               {lang === 'hi' ? 'सर्विस अलर्ट' : 'Service Due'}
+            </span>
+            <Wrench className="h-4 w-4 opacity-70" />
+          </div>
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <div className="text-2xl font-extrabold tracking-tight">
+                {analytics.serviceAlerts.length}
+              </div>
+              <div className="mt-1 text-xs opacity-75">
+                {analytics.idleCount} {lang === 'hi' ? 'मशीनें खाली' : 'machines free'}
+              </div>
             </div>
-            <div className="mt-2 text-2xl font-extrabold text-[#D97706]">
-              {analytics.serviceAlerts.length}
-            </div>
-            <div className="mt-1 text-xs text-[var(--text-muted)]">
-              {analytics.idleCount} {lang === 'hi' ? 'मशीनें खाली' : 'machines free'}
+            <div className="flex h-10 items-end gap-1" aria-hidden="true">
+              {[45, 70, 52, 85, 65, 95].map((h, idx) => (
+                <span
+                  key={idx}
+                  className={`w-1.5 rounded-full ${idx === 5 ? 'bg-[#14202a] dark:bg-[#f6b4a3]' : 'bg-[#14202a]/35 dark:bg-white/35'}`}
+                  style={{ height: `${h}%` }}
+                />
+              ))}
             </div>
           </div>
-          <div className="rounded-xl bg-[#FEF3C7] dark:bg-[#452408] p-2.5 text-[#D97706]">
-            <Wrench className="h-5 w-5" />
-          </div>
-        </GlassCard>
+        </motion.div>
       </div>
 
       {/* Compact Fleet Status Strip */}
