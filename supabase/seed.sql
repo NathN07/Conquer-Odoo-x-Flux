@@ -182,3 +182,163 @@ values
     'Missed call logged at 07:45 AM - callback pending', 'new', now() - interval '45 minutes', true
   )
 on conflict (id) do nothing;
+-- Demo historical bookings, job cards, bills, payments, diesel & WhatsApp logs (is_demo = true)
+insert into public.bookings (
+  id, farmer_id, field_id, village_id, service_type, machine_id, attachment_machine_id,
+  operator_id, scheduled_start, scheduled_end, travel_buffer_minutes,
+  frozen_rate_paise, rate_unit, group_discount_percent, status, is_demo
+)
+values
+  (
+    '00000000-0000-4000-8010-000000000001',
+    '00000000-0000-4000-8006-000000000002',
+    '00000000-0000-4000-8007-000000000002',
+    '00000000-0000-4000-8001-000000000002',
+    'tractor_rotavator',
+    '00000000-0000-4000-8003-000000000001',
+    null,
+    '00000000-0000-4000-8002-000000000011',
+    now() - interval '2 days',
+    now() - interval '2 days' + interval '4 hours',
+    25,
+    100000,
+    'per_hour',
+    0,
+    'completed',
+    true
+  ),
+  (
+    '00000000-0000-4000-8010-000000000002',
+    '00000000-0000-4000-8006-000000000003',
+    '00000000-0000-4000-8007-000000000003',
+    '00000000-0000-4000-8001-000000000004',
+    'seed_drill',
+    '00000000-0000-4000-8003-000000000002',
+    '00000000-0000-4000-8003-000000000011',
+    '00000000-0000-4000-8002-000000000012',
+    now() - interval '1 day',
+    now() - interval '1 day' + interval '3 hours',
+    20,
+    90000,
+    'per_acre',
+    0,
+    'completed',
+    true
+  ),
+  (
+    '00000000-0000-4000-8010-000000000003',
+    '00000000-0000-4000-8006-000000000005',
+    '00000000-0000-4000-8007-000000000005',
+    '00000000-0000-4000-8001-000000000007',
+    'tractor_rotavator',
+    '00000000-0000-4000-8003-000000000003',
+    null,
+    '00000000-0000-4000-8002-000000000013',
+    date_trunc('day', now()) + interval '1 day' + interval '7 hours',
+    date_trunc('day', now()) + interval '1 day' + interval '10 hours',
+    15,
+    100000,
+    'per_hour',
+    0,
+    'confirmed',
+    true
+  )
+on conflict (id) do nothing;
+
+insert into public.job_cards (
+  id, booking_id, operator_id, machine_id, hour_meter_start, hour_meter_end,
+  stuck_minutes, stuck_reason, actual_acres, confirmation_method, confirmed_at,
+  dispute_flag, manager_review_status, status, is_demo
+)
+values
+  (
+    '00000000-0000-4000-8011-000000000001',
+    '00000000-0000-4000-8010-000000000001',
+    '00000000-0000-4000-8002-000000000011',
+    '00000000-0000-4000-8003-000000000001',
+    1236.5, 1240.5, 60, 'Stuck in wet black soil near nala (approved non-billable)',
+    3.500, 'signature', now() - interval '2 days' + interval '4 hours',
+    false, 'approved', 'completed', true
+  ),
+  (
+    '00000000-0000-4000-8011-000000000002',
+    '00000000-0000-4000-8010-000000000002',
+    '00000000-0000-4000-8002-000000000012',
+    '00000000-0000-4000-8003-000000000002',
+    977.0, 980.0, 0, null,
+    5.000, 'otp', now() - interval '1 day' + interval '3 hours',
+    false, 'not_needed', 'completed', true
+  )
+on conflict (id) do nothing;
+
+insert into public.diesel_logs (id, machine_id, job_card_id, operator_id, liters, cost_paise, notes, is_demo)
+values
+  (
+    '00000000-0000-4000-8012-000000000001',
+    '00000000-0000-4000-8003-000000000001',
+    '00000000-0000-4000-8011-000000000001',
+    '00000000-0000-4000-8002-000000000011',
+    18.50, 175750, 'Full tank before Sanwer rotavator job', true
+  ),
+  (
+    '00000000-0000-4000-8012-000000000002',
+    '00000000-0000-4000-8003-000000000002',
+    '00000000-0000-4000-8011-000000000002',
+    '00000000-0000-4000-8002-000000000012',
+    14.00, 133000, 'Hatod seed drill diesel fill', true
+  )
+on conflict (id) do nothing;
+
+insert into public.bills (
+  id, bill_number, booking_id, job_card_id, farmer_id, village_id,
+  rate_paise, rate_unit, billable_quantity, gross_amount_paise,
+  stuck_deduction_paise, discount_paise, gst_paise, total_paise,
+  status, line_items, is_demo
+)
+values
+  (
+    '00000000-0000-4000-8013-000000000001',
+    'DH-DEMO-0001',
+    '00000000-0000-4000-8010-000000000001',
+    '00000000-0000-4000-8011-000000000001',
+    '00000000-0000-4000-8006-000000000002',
+    '00000000-0000-4000-8001-000000000002',
+    100000, 'per_hour', 3.000, 400000, 100000, 0, 0, 300000,
+    'unpaid',
+    '[{"label":"tractor_rotavator","rate_paise":100000,"rate_unit":"per_hour","quantity":3,"gross_paise":400000,"stuck_deduction_paise":100000,"discount_paise":0,"gst_paise":0,"total_paise":300000}]'::jsonb,
+    true
+  ),
+  (
+    '00000000-0000-4000-8013-000000000002',
+    'DH-DEMO-0002',
+    '00000000-0000-4000-8010-000000000002',
+    '00000000-0000-4000-8011-000000000002',
+    '00000000-0000-4000-8006-000000000003',
+    '00000000-0000-4000-8001-000000000004',
+    90000, 'per_acre', 5.000, 450000, 0, 0, 0, 450000,
+    'unpaid',
+    '[{"label":"seed_drill","rate_paise":90000,"rate_unit":"per_acre","quantity":5,"gross_paise":450000,"stuck_deduction_paise":0,"discount_paise":0,"gst_paise":0,"total_paise":450000}]'::jsonb,
+    true
+  )
+on conflict (id) do nothing;
+
+insert into public.payments (id, bill_id, farmer_id, amount_paise, method, reference_no, notes, is_demo)
+values
+  (
+    '00000000-0000-4000-8014-000000000001',
+    '00000000-0000-4000-8013-000000000002',
+    '00000000-0000-4000-8006-000000000003',
+    200000, 'upi', 'UPI-INDORE-4410', 'Part payment before mandi wheat sale', true
+  )
+on conflict (id) do nothing;
+
+insert into public.whatsapp_messages (id, direction, mode, farmer_id, phone, template_name, language, body_text, status, is_demo)
+values
+  (
+    '00000000-0000-4000-8015-000000000001',
+    'outbound', 'simulate', '00000000-0000-4000-8006-000000000005', '9826111005',
+    'booking_confirmed', 'hi',
+    'नमस्ते Devendra Thakur जी, आपकी बुकिंग कन्फर्म हो गई है। मशीन: TR-03, रेट: ₹1,000/घंटा (0% GST)। - धरती कृषि रेंटल्स',
+    'simulated', true
+  )
+on conflict (id) do nothing;

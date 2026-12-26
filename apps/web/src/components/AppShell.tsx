@@ -14,10 +14,12 @@ import {
   Languages,
   Wrench,
   Hammer,
+  LogOut,
 } from 'lucide-react';
+import { useAuth } from '../lib/auth-context';
+import { cn } from '../lib/cn';
 import { useI18n, type TranslationKey } from '../lib/i18n-context';
 import { useTheme } from '../lib/theme-context';
-import { cn } from '../lib/cn';
 import { Badge, Button } from './ui/primitives';
 
 interface NavItem {
@@ -42,6 +44,7 @@ const NAV_ITEMS: NavItem[] = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { lang, setLang, t } = useI18n();
   const { theme, toggleTheme } = useTheme();
+  const { staffProfile, user, signOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
@@ -70,12 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Button>
           </div>
 
-          <nav
-            className={cn(
-              'mt-4 space-y-1.5',
-              mobileMenuOpen ? 'block' : 'hidden lg:block',
-            )}
-          >
+          <nav className={cn('mt-4 space-y-1.5', mobileMenuOpen ? 'block' : 'hidden lg:block')}>
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
@@ -105,6 +103,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <div className="mt-6 hidden lg:flex flex-col gap-2 pt-4 border-t border-[var(--border-glass)]">
+          {staffProfile ? (
+            <div className="rounded-xl border border-[var(--border-glass)] px-3 py-2 text-xs">
+              <div className="font-semibold">{staffProfile.full_name}</div>
+              <div className="text-[var(--text-muted)] uppercase">{staffProfile.role}</div>
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-1.5">
             <Badge tone="amber">{t('whatsappSimulate')}</Badge>
             <Badge tone="mint">{t('noGstNotice')}</Badge>
@@ -124,6 +128,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               {theme === 'light' ? t('darkMode') : t('lightMode')}
             </Button>
           </div>
+          {user ? (
+            <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+              <LogOut className="h-4 w-4" />
+              {t('signOutButton')}
+            </Button>
+          ) : null}
         </div>
       </aside>
 
@@ -142,6 +152,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Button variant="secondary" size="sm" onClick={toggleTheme}>
               {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </Button>
+            {user ? (
+              <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+                <LogOut className="h-4 w-4" />
+              </Button>
+            ) : null}
           </div>
         </div>
         {children}
