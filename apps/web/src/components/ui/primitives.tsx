@@ -130,3 +130,89 @@ export function StatePanel({
     </SolidCard>
   );
 }
+
+export function PageHeaderBand({
+  title,
+  subtitle,
+  icon,
+  right,
+}: {
+  title: string;
+  subtitle: string;
+  icon?: ReactNode;
+  right?: ReactNode;
+}) {
+  return (
+    <div className="rounded-3xl bg-gradient-to-br from-[#0A241B] via-[#1B4D3E] to-[#246450] p-6 sm:p-7 text-white shadow-lg">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-2.5">
+            {icon}
+            {title}
+          </h2>
+          <p className="text-sm text-[#C3E8D7] max-w-2xl">{subtitle}</p>
+        </div>
+        {right ? <div className="flex flex-wrap items-center gap-2">{right}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+export function PageHero({
+  title,
+  subtitle,
+  badge,
+  actions,
+}: {
+  title: string;
+  subtitle: string;
+  badge?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="rounded-3xl bg-gradient-to-br from-[#0A241B] via-[#1B4D3E] to-[#246450] p-6 sm:p-7 text-white shadow-lg">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{title}</h2>
+          <p className="text-sm text-[#C3E8D7] max-w-2xl">{subtitle}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {badge}
+          {actions}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function StatGlassCard({
+  label,
+  value,
+  sublabel,
+  icon,
+  tone = 'mint',
+}: {
+  label: string;
+  value: ReactNode;
+  sublabel?: string;
+  icon: ReactNode;
+  tone?: 'mint' | 'amber' | 'red';
+}) {
+  const iconBg =
+    tone === 'red'
+      ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
+      : tone === 'amber'
+        ? 'bg-[#FEF3C7] text-[#D97706] dark:bg-[#452408] dark:text-[#FBBF24]'
+        : 'bg-[#E2F5EC] text-[#1B4D3E] dark:bg-[#18382C] dark:text-[#4BB08E]';
+
+  return (
+    <GlassCard className="flex items-start justify-between gap-3">
+      <div>
+        <div className="text-xs font-semibold uppercase text-[var(--text-muted)]">{label}</div>
+        <div className="mt-2 text-2xl font-extrabold">{value}</div>
+        {sublabel ? <div className="mt-1 text-xs text-[var(--text-muted)]">{sublabel}</div> : null}
+      </div>
+      <div className={`rounded-xl p-2.5 shrink-0 ${iconBg}`}>{icon}</div>
+    </GlassCard>
+  );
+}

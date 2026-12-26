@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatInrFromPaise, type PaymentMethod } from '@dharti/shared';
-import { Check, IndianRupee, MessageCircle, Scale } from 'lucide-react';
-import { Badge, Button, Input, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Check, IndianRupee, MessageCircle, ReceiptIndianRupee, Scale } from 'lucide-react';
+import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import {
   fetchBillsAndPayments,
   fetchJobCards,
@@ -157,15 +157,12 @@ export function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold">Itemised Bills, Manager Review & Village Dues</h2>
-          <p className="text-sm text-[var(--text-muted)]">
-            Every bill comes from a confirmed job card, carries 0% GST, and updates live when cash/UPI/mandi payments arrive.
-          </p>
-        </div>
-        <Badge tone="mint">No GST on Farm Hire</Badge>
-      </div>
+      <PageHeaderBand
+        title="Itemised Bills, Manager Review & Village Dues"
+        subtitle="Every bill comes from a confirmed job card, carries no GST, and updates live when cash, UPI, or mandi payments arrive."
+        icon={<ReceiptIndianRupee className="h-6 w-6 text-[#FDE68A]" />}
+        right={<Badge tone="mint">No GST on Farm Hire</Badge>}
+      />
 
       {notice ? (
         <SolidCard className="border-l-4 border-l-[#1B4D3E] py-3">

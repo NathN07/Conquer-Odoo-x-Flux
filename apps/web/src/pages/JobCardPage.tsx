@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SERVICE_CATALOG, formatInrFromPaise } from '@dharti/shared';
 import { Camera, CheckCircle2, Fuel, KeyRound, SunMedium } from 'lucide-react';
 import { SignaturePad } from '../components/SignaturePad';
-import { Badge, Button, Input, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, Input, PageHeaderBand, StatePanel } from '../components/ui/primitives';
 import {
   fetchBookings,
   fetchJobCards,
@@ -246,20 +246,13 @@ export function JobCardPage() {
 
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
-      {/* Sunlight High-Contrast Header */}
+      <PageHeaderBand
+        title="Job Card"
+        subtitle="ऑपरेटर जॉब कार्ड · Record hour meter, acres, field photo, and farmer confirmation."
+        icon={<SunMedium className="h-6 w-6 text-[#FDE68A]" />}
+        right={<Badge tone="mint">No GST</Badge>}
+      />
       <div className="sunlight-panel rounded-2xl p-5 shadow-md space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-extrabold text-[#091712] flex items-center gap-2">
-              <SunMedium className="h-5 w-5 text-[#D97706]" />
-              Job Card
-            </h2>
-            <p className="text-xs font-medium text-[#284238]">
-              ऑपरेटर जॉब कार्ड
-            </p>
-          </div>
-          <Badge tone="mint">0% GST Billing</Badge>
-        </div>
 
         {statusMsg ? (
           <div className="rounded-xl border-2 border-[#1B4D3E] bg-[#E2F5EC] p-3 text-sm font-bold text-[#091712]">

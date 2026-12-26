@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Settings } from 'lucide-react';
-import { Badge, Button, Input, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import { fetchReferenceData, formatSupabaseError, type OwnerSettingsRow } from '../lib/queries';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth-context';
@@ -193,20 +193,16 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Settings className="h-5 w-5 text-[#1B4D3E]" />
-            Owner Settings & Assumptions
-          </h2>
-          <p className="text-sm text-[var(--text-muted)]">
-            Configurable rates & operational defaults. Confirmed bookings freeze the rate at booking time.
-          </p>
-        </div>
-        <Badge tone={isOwner ? 'mint' : 'amber'}>
-          {isOwner ? 'Owner Write Enabled' : 'Read-Only (Owner Required)'}
-        </Badge>
-      </div>
+      <PageHeaderBand
+        title="Rates & Settings"
+        subtitle="Configurable rates and operational defaults. Confirmed bookings freeze the rate at booking time."
+        icon={<Settings className="h-6 w-6 text-[#FDE68A]" />}
+        right={
+          <Badge tone={isOwner ? 'mint' : 'amber'}>
+            {isOwner ? 'Owner Write Enabled' : 'Read-Only (Owner Required)'}
+          </Badge>
+        }
+      />
 
       {notice ? (
         <SolidCard className="border-l-4 border-l-[#1B4D3E] py-3">

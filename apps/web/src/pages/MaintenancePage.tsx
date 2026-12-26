@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { formatInrFromPaise } from '@dharti/shared';
 import { AlertTriangle, ArrowRight, CheckCircle2, Package, Sprout, Wrench } from 'lucide-react';
-import { Badge, Button, GlassCard, Input, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import {
   fetchBookingRequests,
   fetchMaintenanceData,
@@ -146,28 +146,24 @@ export function MaintenancePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Wrench className="h-5 w-5 text-[#1B4D3E]" />
-            Fleet Maintenance, Breakdowns & Reaper Follow-Up
-          </h2>
-          <p className="text-sm text-[var(--text-muted)]">
-            Engine-hour service intervals, pre-season spares, instant breakdown alerts, and post-harvest straw reaper queue.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Badge tone={serviceDueMachines.length > 0 ? 'amber' : 'mint'}>
-            {serviceDueMachines.length} Service Due
-          </Badge>
-          <Badge tone={openBreakdowns.length > 0 ? 'red' : 'mint'}>
-            {openBreakdowns.length} Open Breakdowns
-          </Badge>
-          <Badge tone={lowStockParts.length > 0 ? 'amber' : 'mint'}>
-            {lowStockParts.length} Low Spares
-          </Badge>
-        </div>
-      </div>
+      <PageHeaderBand
+        title="Fleet Maintenance, Breakdowns & Reaper Follow-Up"
+        subtitle="Engine-hour service intervals, pre-season spares, instant breakdown alerts, and post-harvest straw reaper queue."
+        icon={<Wrench className="h-6 w-6 text-[#FDE68A]" />}
+        right={
+          <>
+            <Badge tone={serviceDueMachines.length > 0 ? 'amber' : 'mint'}>
+              {serviceDueMachines.length} Service Due
+            </Badge>
+            <Badge tone={openBreakdowns.length > 0 ? 'red' : 'mint'}>
+              {openBreakdowns.length} Open Breakdowns
+            </Badge>
+            <Badge tone={lowStockParts.length > 0 ? 'amber' : 'mint'}>
+              {lowStockParts.length} Low Spares
+            </Badge>
+          </>
+        }
+      />
 
       {notice ? (
         <SolidCard className="border-l-4 border-l-[#1B4D3E] py-3">

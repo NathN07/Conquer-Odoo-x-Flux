@@ -12,8 +12,8 @@ import {
   type RequestSource,
   type ServiceType,
 } from '@dharti/shared';
-import { PhoneMissed, Plus, ArrowRight, UserPlus } from 'lucide-react';
-import { Badge, Button, Input, SolidCard, StatePanel } from '../components/ui/primitives';
+import { PhoneMissed, Plus, ArrowRight, UserPlus, Inbox } from 'lucide-react';
+import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import {
   fetchBookingRequests,
   fetchFarmersAndFields,
@@ -252,15 +252,16 @@ export function InboxPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold">Request Inbox & Fair Queue</h2>
-          <p className="text-sm text-[var(--text-muted)]">
-            Every missed call, phone call, WhatsApp message, and auto straw-reaper follow-up enters one queue.
-          </p>
-        </div>
-        <Badge tone="mint">{orderedRequests.filter((r) => r.status === 'new').length} Open Requests</Badge>
-      </div>
+      <PageHeaderBand
+        title="Request Inbox & Fair Queue"
+        subtitle="Every missed call, phone call, WhatsApp message, and farmer app request enters one fair queue."
+        icon={<Inbox className="h-6 w-6 text-[#FDE68A]" />}
+        right={
+          <Badge tone="mint">
+            {orderedRequests.filter((r) => r.status === 'new').length} Open Requests
+          </Badge>
+        }
+      />
 
       {feedback ? (
         <SolidCard className="border-l-4 border-l-[#D97706] py-3">

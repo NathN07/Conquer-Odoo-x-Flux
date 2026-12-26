@@ -8,7 +8,7 @@ import {
   type ServiceType,
 } from '@dharti/shared';
 import { AlertTriangle, CalendarCheck, CloudRain, ShieldAlert, ArrowUpCircle } from 'lucide-react';
-import { Badge, Button, GlassCard, Input, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import {
   fetchBookingRequests,
   fetchBookings,
@@ -304,15 +304,12 @@ export function SchedulerPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold">Scheduler, Fair Queue & Rain Reschedule</h2>
-          <p className="text-sm text-[var(--text-muted)]">
-            Assign machines and operators fairly. Overlapping bookings (including travel time) are automatically prevented.
-          </p>
-        </div>
-        <Badge tone="mint">Overlap Protection Active</Badge>
-      </div>
+      <PageHeaderBand
+        title="Scheduler, Fair Queue & Rain Reschedule"
+        subtitle="Assign machines and operators fairly. Overlapping bookings (including travel time) are automatically prevented."
+        icon={<CalendarCheck className="h-6 w-6 text-[#FDE68A]" />}
+        right={<Badge tone="mint">Overlap Protection Active</Badge>}
+      />
 
       {banner ? (
         <GlassCard className={banner.kind === 'error' ? 'border-red-500/50' : 'border-emerald-600/40'}>

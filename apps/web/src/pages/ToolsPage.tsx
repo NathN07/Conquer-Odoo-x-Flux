@@ -7,7 +7,7 @@ import {
   formatInrFromPaise,
 } from '@dharti/shared';
 import { AlertTriangle, CheckCircle2, Hammer, RotateCcw } from 'lucide-react';
-import { Badge, Button, GlassCard, Input, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
 import {
   fetchFarmersAndFields,
   fetchReferenceData,
@@ -170,23 +170,18 @@ export function ToolsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Hammer className="h-5 w-5 text-[#1B4D3E]" />
-            Small Tools Desk (Battery Sprayers & Water Pumps)
-          </h2>
-          <p className="text-sm text-[var(--text-muted)]">
-            {formatInrFromPaise(dailyRatePaise)}/day · {formatInrFromPaise(depositPaise)} deposit ·{' '}
-            {formatInrFromPaise(lateFeePaisePerDay)}/day late fee
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Badge tone="mint">{availableTools.length} Available</Badge>
-          <Badge tone="amber">{openRentals.length} Checked Out</Badge>
-          <Badge tone={lateRentals.length > 0 ? 'red' : 'mint'}>{lateRentals.length} Late</Badge>
-        </div>
-      </div>
+      <PageHeaderBand
+        title="Small Tools Desk"
+        subtitle={`Battery sprayers & water pumps · ${formatInrFromPaise(dailyRatePaise)}/day · ${formatInrFromPaise(depositPaise)} deposit · ${formatInrFromPaise(lateFeePaisePerDay)}/day late fee`}
+        icon={<Hammer className="h-6 w-6 text-[#FDE68A]" />}
+        right={
+          <>
+            <Badge tone="mint">{availableTools.length} Available</Badge>
+            <Badge tone="amber">{openRentals.length} Checked Out</Badge>
+            <Badge tone={lateRentals.length > 0 ? 'red' : 'mint'}>{lateRentals.length} Late</Badge>
+          </>
+        }
+      />
 
       {notice ? (
         <SolidCard className="border-l-4 border-l-[#1B4D3E] py-3">
