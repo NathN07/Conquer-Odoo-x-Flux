@@ -51,6 +51,7 @@ interface FarmerRequestRow {
   field_id: string | null;
   service_type: ServiceType;
   requested_date: string;
+  preferred_time_slot?: string | null;
   crop: CropType;
   computed_acres: number | null;
   original_area_value: number | null;
@@ -152,7 +153,7 @@ export default function FarmerPortalScreen() {
         supabase.from('fields').select('*').eq('farmer_id', profile.id).order('name_label'),
         supabase
           .from('booking_requests')
-          .select('id, field_id, service_type, requested_date, crop, computed_acres, original_area_value, original_area_unit, status, created_at')
+          .select('id, field_id, service_type, requested_date, preferred_time_slot, crop, computed_acres, original_area_value, original_area_unit, status, created_at')
           .eq('farmer_id', profile.id)
           .order('created_at', { ascending: false }),
       ]);
@@ -922,7 +923,7 @@ export default function FarmerPortalScreen() {
                       <Text style={styles.statusBadge}>{r.status.toUpperCase()}</Text>
                     </View>
                     <Text style={styles.muted}>
-                      {r.requested_date} · {r.computed_acres ?? '-'} acres ({r.crop})
+                      {r.requested_date}{r.preferred_time_slot ? ` · ${r.preferred_time_slot}` : ''} · {r.computed_acres ?? '-'} acres ({r.crop})
                     </Text>
                   </View>
                 ))

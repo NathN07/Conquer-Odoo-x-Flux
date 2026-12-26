@@ -506,7 +506,7 @@ export function SchedulerPage() {
               >
                 <option value="">Select operator...</option>
                 {(refQuery.data?.operators ?? []).map((op) => (
-                  <option key={op.id} value={op.id}>
+                  <option key={op.id} value={op.id} disabled={!op.is_available}>
                     {op.full_name} {op.is_available ? '(Free)' : `(Away: ${op.unavailable_reason})`}
                   </option>
                 ))}
