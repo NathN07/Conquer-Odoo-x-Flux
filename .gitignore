@@ -26,3 +26,4 @@ supabase/.temp/
 .DS_Store
 Thumbs.db
 coverage/
+.vercel

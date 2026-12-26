@@ -83,17 +83,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) =>
                     cn(
-                      'flex min-h-[44px] items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors',
+                      'flex min-h-[46px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors',
                       isActive
                         ? 'bg-[#1B4D3E] text-white shadow-sm dark:bg-[#2E7D63]'
                         : 'text-[var(--text-primary)] hover:bg-[#E2F5EC]/80 dark:hover:bg-[#18382C]/80',
                     )
                   }
                 >
-                  <span className="flex items-center gap-3">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{t(item.labelKey)}</span>
-                  </span>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{t(item.labelKey)}</span>
                 </NavLink>
               );
             })}

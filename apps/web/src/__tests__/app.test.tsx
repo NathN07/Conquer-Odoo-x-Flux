@@ -20,11 +20,13 @@ describe('@dharti/web end-to-end demo shell', () => {
   it('renders Owner Dashboard with canonical non-GST rates when Supabase is unconfigured', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('Dharti Agri Rentals');
-    expect(html).toContain('Dharti Owner Dashboard');
+    expect(html).toContain('Owner Dashboard');
     expect(html).toContain('Tractor + Rotavator');
     expect(html).toContain('₹1,000');
     expect(html).toContain('₹900');
     expect(html).toContain('₹2,000');
+    expect(html).not.toContain('P4');
+    expect(html).not.toContain('P5');
   });
 
   it('renders WhatsApp simulate checklist and Inbox unconfigured state cleanly', () => {
