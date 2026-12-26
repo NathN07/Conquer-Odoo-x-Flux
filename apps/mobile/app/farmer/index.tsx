@@ -47,6 +47,7 @@ interface FieldOption {
 
 interface FarmerRequestRow {
   id: string;
+  field_id: string | null;
   service_type: ServiceType;
   requested_date: string;
   crop: CropType;
@@ -114,18 +115,28 @@ export default function FarmerPortalScreen() {
         supabase.from('fields').select('*').eq('farmer_id', profile.id).order('name_label'),
         supabase
           .from('booking_requests')
-          .select('id, service_type, requested_date, crop, computed_acres, original_area_value, original_area_unit, status, created_at')
+          .select('id, field_id, service_type, requested_date, crop, computed_acres, original_area_value, original_area_unit, status, created_at')
           .eq('farmer_id', profile.id)
           .order('created_at', { ascending: false }),
       ]);
       const loadedFields = (fldRes.data ?? []) as FieldOption[];
+      const loadedReqs = (reqRes.data ?? []) as FarmerRequestRow[];
       setFields(loadedFields);
-      if (loadedFields.length > 0 && !selectedFieldId) {
-        setSelectedFieldId(loadedFields[0]!.id);
-      } else if (loadedFields.length === 0) {
+      setRequests(loadedReqs);
+
+      if (loadedFields.length > 0) {
+        setAddingField(false);
+        const lastUsedFieldId = loadedReqs.find(
+          (r) => r.field_id && loadedFields.some((f) => f.id === r.field_id),
+        )?.field_id;
+        setSelectedFieldId((prev) =>
+          prev && loadedFields.some((f) => f.id === prev)
+            ? prev
+            : (lastUsedFieldId ?? loadedFields[0]!.id),
+        );
+      } else {
         setAddingField(true);
       }
-      setRequests((reqRes.data ?? []) as FarmerRequestRow[]);
     }
     setLoading(false);
   }, [selectedFieldId]);
@@ -220,24 +231,35 @@ export default function FarmerPortalScreen() {
       let origUnit: AreaUnit = areaUnit;
 
       if (addingField || fields.length === 0) {
-        const village = villages.find((v) => v.id === farmer.village_id);
-        const factor = Number(village?.districts?.bigha_to_acre_factor ?? 0.625);
-        acres = convertToAcres(origVal, origUnit, factor);
-        const { data: newFld, error: fldErr } = await supabase
-          .from('fields')
-          .insert({
-            farmer_id: farmer.id,
-            village_id: farmer.village_id,
-            name_label: newFieldLabel.trim() || `${farmer.full_name} खेत`,
-            area_acres: acres,
-            original_area_value: origVal,
-            original_area_unit: origUnit,
-            crop,
-          })
-          .select()
-          .single();
-        if (fldErr) throw fldErr;
-        fieldId = newFld.id;
+        const label = newFieldLabel.trim() || `${farmer.full_name} खेत`;
+        const existingDup = fields.find(
+          (f) => f.name_label.trim().toLowerCase() === label.toLowerCase(),
+        );
+        if (existingDup) {
+          fieldId = existingDup.id;
+          acres = Number(existingDup.area_acres);
+          origVal = Number(existingDup.original_area_value);
+          origUnit = existingDup.original_area_unit;
+        } else {
+          const village = villages.find((v) => v.id === farmer.village_id);
+          const factor = Number(village?.districts?.bigha_to_acre_factor ?? 0.625);
+          acres = convertToAcres(origVal, origUnit, factor);
+          const { data: newFld, error: fldErr } = await supabase
+            .from('fields')
+            .insert({
+              farmer_id: farmer.id,
+              village_id: farmer.village_id,
+              name_label: label,
+              area_acres: acres,
+              original_area_value: origVal,
+              original_area_unit: origUnit,
+              crop,
+            })
+            .select()
+            .single();
+          if (fldErr) throw fldErr;
+          fieldId = newFld.id;
+        }
       } else {
         const chosen = fields.find((f) => f.id === selectedFieldId);
         if (!chosen) throw new Error('Select a field');
@@ -462,33 +484,39 @@ export default function FarmerPortalScreen() {
 
               <Text style={styles.label}>{lang === 'hi' ? '2. खेत चुनें' : '2. Select Field'}</Text>
               {fields.length > 0 && !addingField ? (
-                <>
-                  <View style={styles.chipWrap}>
-                    {fields.map((f) => (
+                <View style={{ gap: 8 }}>
+                  {fields.map((f) => {
+                    const active = selectedFieldId === f.id;
+                    return (
                       <Pressable
                         key={f.id}
-                        style={[styles.chip, selectedFieldId === f.id && styles.chipActive]}
+                        style={[styles.fieldCard, active && styles.fieldCardActive]}
                         onPress={() => setSelectedFieldId(f.id)}
                       >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            selectedFieldId === f.id && styles.chipTextActive,
-                          ]}
-                        >
-                          {f.name_label} ({f.area_acres} ac)
+                        <Text style={[styles.fieldCardTitle, active && styles.chipTextActive]}>
+                          {f.name_label}
+                        </Text>
+                        <Text style={[styles.fieldCardMeta, active && styles.chipTextActive]}>
+                          {f.area_acres} acres ({f.original_area_value} {f.original_area_unit}) · {f.crop}
                         </Text>
                       </Pressable>
-                    ))}
-                  </View>
-                  <Pressable onPress={() => setAddingField(true)}>
-                    <Text style={styles.linkText}>
+                    );
+                  })}
+                  <Pressable style={styles.secondaryBtn} onPress={() => setAddingField(true)}>
+                    <Text style={styles.secondaryBtnText}>
                       + {lang === 'hi' ? 'नया खेत जोड़ें' : 'Add New Field'}
                     </Text>
                   </Pressable>
-                </>
+                </View>
               ) : (
                 <View style={{ gap: 8 }}>
+                  {fields.length > 0 ? (
+                    <Pressable onPress={() => setAddingField(false)}>
+                      <Text style={styles.linkText}>
+                        ← {lang === 'hi' ? 'सहेजे गए खेत चुनें' : 'Back to Saved Fields'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <TextInput
                     style={styles.input}
                     placeholder={lang === 'hi' ? 'खेत का नाम (जैसे: नाला वाला खेत)' : 'Field name'}
@@ -669,6 +697,20 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: '#1B4D3E', borderColor: '#1B4D3E' },
   chipText: { fontSize: 14, fontWeight: '700', color: '#091712' },
   chipTextActive: { color: '#FFFFFF' },
+  fieldCard: {
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#CFE2D8',
+    backgroundColor: '#F2FBF7',
+    gap: 4,
+  },
+  fieldCardActive: {
+    backgroundColor: '#1B4D3E',
+    borderColor: '#1B4D3E',
+  },
+  fieldCardTitle: { fontSize: 16, fontWeight: '800', color: '#091712' },
+  fieldCardMeta: { fontSize: 13, fontWeight: '600', color: '#284238' },
   twoCol: { flexDirection: 'row', gap: 10 },
   tabBtn: {
     flex: 1,
