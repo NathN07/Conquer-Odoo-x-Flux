@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,11 +10,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { SERVICE_CATALOG, formatInrFromPaise, type ServiceType } from '@dharti/shared';
 import type { Session } from '@supabase/supabase-js';
 import { flushOfflineQueue } from '../src/lib/job-sync';
-import { listOfflineJobs, type OfflineJobPayload } from '../src/lib/offline-queue';
+import {
+  listOfflineJobs,
+  removeOfflineJobByBooking,
+  type OfflineJobPayload,
+} from '../src/lib/offline-queue';
 import { isMobileSupabaseConfigured, supabase } from '../src/lib/supabase';
 
 interface AssignedBooking {
@@ -44,6 +49,7 @@ export default function OperatorHomeScreen() {
   const [jobsError, setJobsError] = useState<string | null>(null);
   const [offlineQueue, setOfflineQueue] = useState<OfflineJobPayload[]>([]);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   const refreshOfflineQueue = useCallback(() => {
     setOfflineQueue(listOfflineJobs());
@@ -87,6 +93,16 @@ export default function OperatorHomeScreen() {
     return () => sub.subscription.unsubscribe();
   }, [fetchAssignedJobs]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (session) {
+        void fetchAssignedJobs();
+      } else {
+        refreshOfflineQueue();
+      }
+    }, [session, fetchAssignedJobs, refreshOfflineQueue]),
+  );
+
   const handleSignIn = async () => {
     if (!supabase) return;
     setSigningIn(true);
@@ -108,9 +124,23 @@ export default function OperatorHomeScreen() {
   const handleSyncOffline = async () => {
     const items = listOfflineJobs();
     if (items.length === 0) return;
+    setSyncing(true);
     const res = await flushOfflineQueue(items);
-    setSyncNotice(`Synced ${res.synced} offline job(s), ${res.failed} remaining.`);
+    setSyncing(false);
+
+    if (res.failed > 0) {
+      const msg = `Synced ${res.synced}, ${res.failed} failed: ${res.errors[0] ?? 'Unknown error'}`;
+      setSyncNotice(msg);
+      Alert.alert('Offline Sync Error', msg);
+    } else {
+      setSyncNotice(`Synced ${res.synced} offline job(s) successfully.`);
+    }
     await fetchAssignedJobs();
+  };
+
+  const handleClearFailedItem = (bookingId: string) => {
+    removeOfflineJobByBooking(bookingId);
+    refreshOfflineQueue();
   };
 
   if (!isMobileSupabaseConfigured) {
@@ -193,11 +223,27 @@ export default function OperatorHomeScreen() {
       {offlineQueue.length > 0 ? (
         <View style={styles.amberCard}>
           <Text style={styles.amberTitle}>
-            {offlineQueue.length} Offline Job Card(s) Queued
+            {offlineQueue.length} Offline Job Card(s) Queued (1 per booking)
           </Text>
-          <Pressable style={styles.amberBtn} onPress={() => void handleSyncOffline()}>
-            <Text style={styles.primaryBtnText}>Sync Offline Queue Now</Text>
+          <Pressable
+            style={styles.amberBtn}
+            onPress={() => void handleSyncOffline()}
+            disabled={syncing}
+          >
+            <Text style={styles.primaryBtnText}>
+              {syncing ? 'Syncing...' : 'Sync Offline Queue Now'}
+            </Text>
           </Pressable>
+          {offlineQueue.map((q) => (
+            <View key={q.bookingId} style={styles.queueRow}>
+              <Text style={styles.queueLabel}>
+                Booking {q.bookingId.slice(0, 8)}… · {q.actualAcres} ac
+              </Text>
+              <Pressable onPress={() => handleClearFailedItem(q.bookingId)}>
+                <Text style={styles.discardText}>Discard</Text>
+              </Pressable>
+            </View>
+          ))}
         </View>
       ) : null}
 
@@ -358,6 +404,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  queueRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 4,
+  },
+  queueLabel: { fontSize: 13, fontWeight: '600', color: '#78350F' },
+  discardText: { fontSize: 13, fontWeight: '700', color: '#B91C1C' },
   noticeCard: {
     backgroundColor: '#E2F5EC',
     borderRadius: 12,

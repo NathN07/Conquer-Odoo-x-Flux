@@ -489,6 +489,7 @@ export type Database = {
           liters: number
           machine_id: string
           notes: string | null
+          offline_client_id: string | null
           operator_id: string | null
         }
         ComputedFields: never
@@ -501,6 +502,7 @@ export type Database = {
           liters: number
           machine_id: string
           notes?: string | null
+          offline_client_id?: string | null
           operator_id?: string | null
         }
         Update: {
@@ -512,6 +514,7 @@ export type Database = {
           liters?: number
           machine_id?: string
           notes?: string | null
+          offline_client_id?: string | null
           operator_id?: string | null
         }
         Relationships: [

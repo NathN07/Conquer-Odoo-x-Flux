@@ -15,8 +15,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { SERVICE_CATALOG, formatInrFromPaise, type ServiceType } from '@dharti/shared';
 import { SignatureCanvas } from '../../src/components/SignatureCanvas';
-import { submitJobCardLive } from '../../src/lib/job-sync';
-import { enqueueOfflineJob } from '../../src/lib/offline-queue';
+import {
+  formatMobileError,
+  isRealNetworkError,
+  submitJobCardLive,
+} from '../../src/lib/job-sync';
+import { enqueueOfflineJob, removeOfflineJobByBooking } from '../../src/lib/offline-queue';
 import { supabase } from '../../src/lib/supabase';
 
 interface BookingDetail {
@@ -46,6 +50,7 @@ export default function MobileJobCardScreen() {
   const [dieselLiters, setDieselLiters] = useState('');
   const [dieselRupees, setDieselRupees] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
   const [disputeFlag, setDisputeFlag] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
@@ -83,11 +88,17 @@ export default function MobileJobCardScreen() {
         Alert.alert('Camera Permission', 'Camera access is needed to photograph the finished field.');
         return;
       }
-      const res = await ImagePicker.launchCameraAsync({ quality: 0.7 });
-      if (!res.canceled && res.assets[0]) setPhotoUri(res.assets[0].uri);
+      const res = await ImagePicker.launchCameraAsync({ quality: 0.6, base64: true });
+      if (!res.canceled && res.assets[0]) {
+        setPhotoUri(res.assets[0].uri);
+        setPhotoBase64(res.assets[0].base64 ?? null);
+      }
     } else {
-      const res = await ImagePicker.launchImageLibraryAsync({ quality: 0.7 });
-      if (!res.canceled && res.assets[0]) setPhotoUri(res.assets[0].uri);
+      const res = await ImagePicker.launchImageLibraryAsync({ quality: 0.6, base64: true });
+      if (!res.canceled && res.assets[0]) {
+        setPhotoUri(res.assets[0].uri);
+        setPhotoBase64(res.assets[0].base64 ?? null);
+      }
     }
   };
 
@@ -112,7 +123,7 @@ export default function MobileJobCardScreen() {
     }
 
     const payload = {
-      offlineClientId: `mob-${booking.id}-${Date.now()}`,
+      offlineClientId: `mob-${booking.id}`,
       bookingId: booking.id,
       operatorId: booking.operator_id,
       machineId: booking.machine_id,
@@ -122,6 +133,7 @@ export default function MobileJobCardScreen() {
       stuckReason: stuckReason.trim() || null,
       actualAcres: acres,
       localPhotoUri: photoUri,
+      localPhotoBase64: photoBase64,
       signatureDataUrl,
       disputeFlag,
       disputeReason: disputeReason.trim() || null,
@@ -141,6 +153,7 @@ export default function MobileJobCardScreen() {
     setSubmitting(true);
     try {
       const outcome = await submitJobCardLive(payload, false);
+      removeOfflineJobByBooking(booking.id);
       Alert.alert(
         'Job Submitted',
         outcome === 'billed'
@@ -148,13 +161,17 @@ export default function MobileJobCardScreen() {
           : 'Job saved & sent for Manager Review (stuck/dispute).',
         [{ text: 'Done', onPress: () => router.back() }],
       );
-    } catch {
-      enqueueOfflineJob(payload);
-      Alert.alert(
-        'Network Offline — Queued Locally',
-        'Could not reach server; job card was safely saved in SQLite offline queue.',
-        [{ text: 'OK', onPress: () => router.back() }],
-      );
+    } catch (err) {
+      if (isRealNetworkError(err)) {
+        enqueueOfflineJob(payload);
+        Alert.alert(
+          'No Network Connection — Queued Locally',
+          'Could not reach server; job card was safely saved in SQLite offline queue.',
+          [{ text: 'OK', onPress: () => router.back() }],
+        );
+      } else {
+        Alert.alert('Submit Failed', formatMobileError(err));
+      }
     } finally {
       setSubmitting(false);
     }

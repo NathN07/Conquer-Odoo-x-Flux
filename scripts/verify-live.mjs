@@ -315,3 +315,140 @@ assert.equal(srvErr, null, srvErr?.message);
 // Cleanup test breakdown & maintenance log
 await ownerClient.from('breakdowns').delete().eq('id', bdRes.breakdown_id);
 console.log('✓ 7. Live Breakdown alert (mechanic + waiting farmers) & Mechanic repair verified');
+
+// 8. Operator mobile end-to-end flow: photo upload (upsert twice), job card upsert,
+//    diesel upsert twice (no duplicate), generate_bill_for_job_card twice (no duplicate),
+//    and verify booking is removed from operator's assigned confirmed/in_progress list.
+const { data: opBooking, error: opBookErr } = await managerClient
+  .from('bookings')
+  .insert({
+    farmer_id: FARMER_ID,
+    field_id: FIELD_ID,
+    village_id: VILLAGE_ID,
+    service_type: 'tractor_rotavator',
+    machine_id: TR04,
+    operator_id: OP01,
+    scheduled_start: '2027-08-01T08:00:00Z',
+    scheduled_end: '2027-08-01T11:00:00Z',
+    travel_buffer_minutes: 30,
+    frozen_rate_paise: 100000,
+    rate_unit: 'per_hour',
+    status: 'confirmed',
+  })
+  .select('id')
+  .single();
+assert.equal(opBookErr, null, opBookErr?.message);
+
+const opPhotoPath = `${opBooking.id}/field-photo.png`;
+let createdJobCardId = null;
+let createdBillId = null;
+
+try {
+  // Upload photo twice with upsert: true (verifies storage SELECT + INSERT + UPDATE)
+  for (let i = 0; i < 2; i++) {
+    const { error: pErr } = await operatorClient.storage
+      .from('job-photos')
+      .upload(opPhotoPath, Buffer.from(pngBase64, 'base64'), {
+        contentType: 'image/png',
+        upsert: true,
+      });
+    assert.equal(pErr, null, `Operator photo upload #${i + 1} failed: ${pErr?.message}`);
+  }
+
+  // Upsert job_card twice
+  for (let i = 0; i < 2; i++) {
+    const { data: jc, error: jcErr } = await operatorClient
+      .from('job_cards')
+      .upsert(
+        {
+          booking_id: opBooking.id,
+          operator_id: OP01,
+          machine_id: TR04,
+          hour_meter_start: 640.0,
+          hour_meter_end: 643.0,
+          stuck_minutes: 0,
+          actual_acres: 7.5,
+          photo_url: opPhotoPath,
+          confirmation_method: 'signature',
+          farmer_signature_data_url: 'data:image/png;base64,AAAA',
+          confirmed_at: new Date().toISOString(),
+          dispute_flag: false,
+          manager_review_status: 'not_needed',
+          offline_client_id: `mob-${opBooking.id}`,
+          status: 'completed',
+        },
+        { onConflict: 'booking_id' },
+      )
+      .select('id')
+      .single();
+    assert.equal(jcErr, null, `Operator job card upsert #${i + 1} failed: ${jcErr?.message}`);
+    createdJobCardId = jc.id;
+  }
+
+  // Upsert diesel log twice with same offline_client_id => must create only 1 row
+  const dieselClientId = `diesel-${opBooking.id}`;
+  for (let i = 0; i < 2; i++) {
+    const { error: dErr } = await operatorClient.from('diesel_logs').upsert(
+      {
+        machine_id: TR04,
+        job_card_id: createdJobCardId,
+        operator_id: OP01,
+        liters: 12.5,
+        cost_paise: 118750,
+        offline_client_id: dieselClientId,
+        notes: 'Operator retry safety test',
+      },
+      { onConflict: 'offline_client_id', ignoreDuplicates: true },
+    );
+    assert.equal(dErr, null, `Operator diesel upsert #${i + 1} failed: ${dErr?.message}`);
+  }
+
+  const { data: dieselRows } = await managerClient
+    .from('diesel_logs')
+    .select('id')
+    .eq('offline_client_id', dieselClientId);
+  assert.equal((dieselRows ?? []).length, 1, 'Expected exactly 1 diesel log across retries');
+
+  // Call generate_bill_for_job_card twice as OPERATOR => must succeed and return same bill ID
+  const { data: bill1, error: bill1Err } = await operatorClient.rpc('generate_bill_for_job_card', {
+    p_job_card_id: createdJobCardId,
+  });
+  assert.equal(bill1Err, null, `Operator bill RPC #1 failed: ${bill1Err?.message}`);
+  const { data: bill2, error: bill2Err } = await operatorClient.rpc('generate_bill_for_job_card', {
+    p_job_card_id: createdJobCardId,
+  });
+  assert.equal(bill2Err, null, `Operator bill RPC #2 failed: ${bill2Err?.message}`);
+  assert.equal(bill1, bill2, 'Retrying generate_bill_for_job_card must return the same bill ID');
+  createdBillId = bill1;
+
+  // Verify booking is now completed and no longer in operator's confirmed/in_progress list
+  const { data: remainingAssigned } = await operatorClient
+    .from('bookings')
+    .select('id')
+    .in('status', ['confirmed', 'in_progress']);
+  assert.ok(
+    !(remainingAssigned ?? []).some((b) => b.id === opBooking.id),
+    'Completed booking must disappear from operator assigned jobs list',
+  );
+
+  // Verify mechanic CANNOT call generate_bill_for_job_card on operator's job card
+  const { error: unauthBillErr } = await mechanicClient.rpc('generate_bill_for_job_card', {
+    p_job_card_id: createdJobCardId,
+  });
+  assert.equal(unauthBillErr?.code, '42501', 'Non-assigned mechanic must be rejected with 42501');
+
+  console.log('✓ 8. Operator live submit, photo upsert, idempotent retries & bill RPC verified');
+} finally {
+  if (createdBillId) await managerClient.from('bills').delete().eq('id', createdBillId);
+  if (createdJobCardId) {
+    await managerClient.from('diesel_logs').delete().eq('job_card_id', createdJobCardId);
+    await managerClient.from('job_cards').delete().eq('id', createdJobCardId);
+  }
+  await managerClient.from('bookings').delete().eq('id', opBooking.id);
+  await ownerClient.storage.from('job-photos').remove([opPhotoPath]);
+  // Restore TR-04 original engine hours (640.0)
+  await ownerClient
+    .from('machines')
+    .update({ current_engine_hours: 640.0 })
+    .eq('id', TR04);
+}

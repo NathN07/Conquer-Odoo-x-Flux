@@ -1,14 +1,40 @@
-import { removeOfflineJob, type OfflineJobPayload } from './offline-queue';
+import { File } from 'expo-file-system';
+import { removeOfflineJobByBooking, type OfflineJobPayload } from './offline-queue';
 import { supabase } from './supabase';
+import { base64ToUint8Array, formatMobileError } from './sync-utils';
 
-export async function uploadFieldPhotoMobile(bookingId: string, localUri: string): Promise<string> {
+export { isRealNetworkError, formatMobileError } from './sync-utils';
+
+export async function uploadFieldPhotoMobile(
+  bookingId: string,
+  localUri: string | null,
+  base64?: string | null,
+): Promise<string | null> {
   if (!supabase) throw new Error('Supabase not configured');
-  const response = await fetch(localUri);
-  const arrayBuffer = await response.arrayBuffer();
-  const ext = localUri.split('.').pop()?.split('?')[0] || 'jpg';
-  const path = `${bookingId}/${Date.now()}.${ext}`;
-  const { error } = await supabase.storage.from('job-photos').upload(path, arrayBuffer, {
-    contentType: ext.toLowerCase() === 'png' ? 'image/png' : 'image/jpeg',
+  if (!localUri && !base64) return null;
+
+  let bytes: Uint8Array;
+  if (base64) {
+    bytes = base64ToUint8Array(base64);
+  } else if (localUri) {
+    const file = new File(localUri);
+    if (!file.exists) {
+      throw new Error(
+        'Cached photo file no longer exists on phone. Please re-attach the field photo and submit again.',
+      );
+    }
+    const buf = await file.arrayBuffer();
+    bytes = new Uint8Array(buf);
+  } else {
+    return null;
+  }
+
+  const ext = localUri?.split('.').pop()?.split('?')[0]?.toLowerCase() || 'jpg';
+  const safeExt = ext === 'png' ? 'png' : 'jpg';
+  const path = `${bookingId}/field-photo.${safeExt}`;
+
+  const { error } = await supabase.storage.from('job-photos').upload(path, bytes, {
+    contentType: safeExt === 'png' ? 'image/png' : 'image/jpeg',
     upsert: true,
   });
   if (error) throw error;
@@ -22,8 +48,12 @@ export async function submitJobCardLive(
   if (!supabase) throw new Error('Supabase not configured');
 
   let photoPath: string | null = null;
-  if (payload.localPhotoUri) {
-    photoPath = await uploadFieldPhotoMobile(payload.bookingId, payload.localPhotoUri);
+  if (payload.localPhotoUri || payload.localPhotoBase64) {
+    photoPath = await uploadFieldPhotoMobile(
+      payload.bookingId,
+      payload.localPhotoUri,
+      payload.localPhotoBase64,
+    );
   }
 
   const needsReview = payload.disputeFlag || payload.stuckMinutes > 0;
@@ -58,14 +88,18 @@ export async function submitJobCardLive(
   if (jcErr) throw jcErr;
 
   if (payload.dieselLiters && payload.dieselLiters > 0) {
-    const { error: dieselErr } = await supabase.from('diesel_logs').insert({
-      machine_id: payload.machineId,
-      job_card_id: jc.id,
-      operator_id: payload.operatorId,
-      liters: payload.dieselLiters,
-      cost_paise: payload.dieselCostPaise ?? 0,
-      notes: `Mobile field diesel log (${syncedFromOffline ? 'offline sync' : 'live'})`,
-    });
+    const { error: dieselErr } = await supabase.from('diesel_logs').upsert(
+      {
+        machine_id: payload.machineId,
+        job_card_id: jc.id,
+        operator_id: payload.operatorId,
+        liters: payload.dieselLiters,
+        cost_paise: payload.dieselCostPaise ?? 0,
+        offline_client_id: `diesel-${payload.bookingId}`,
+        notes: `Mobile field diesel log (${syncedFromOffline ? 'offline sync' : 'live'})`,
+      },
+      { onConflict: 'offline_client_id', ignoreDuplicates: true },
+    );
     if (dieselErr) throw dieselErr;
   }
 
@@ -82,17 +116,20 @@ export async function submitJobCardLive(
 
 export async function flushOfflineQueue(
   items: OfflineJobPayload[],
-): Promise<{ synced: number; failed: number }> {
+): Promise<{ synced: number; failed: number; errors: string[] }> {
   let synced = 0;
   let failed = 0;
+  const errors: string[] = [];
+
   for (const item of items) {
     try {
       await submitJobCardLive(item, true);
-      removeOfflineJob(item.offlineClientId);
+      removeOfflineJobByBooking(item.bookingId);
       synced += 1;
-    } catch {
+    } catch (err) {
       failed += 1;
+      errors.push(formatMobileError(err));
     }
   }
-  return { synced, failed };
+  return { synced, failed, errors };
 }
