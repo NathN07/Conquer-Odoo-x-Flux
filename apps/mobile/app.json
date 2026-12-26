@@ -12,7 +12,10 @@
     },
     "android": {
       "package": "com.dharti.operator",
-      "permissions": ["CAMERA"]
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -25,6 +28,17 @@
           "cameraPermission": "Allow Dharti Operator to take photos of completed fields."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3a1d052e-d17a-4425-8655-dc7d3eac0b95"
+      }
+    },
+    "owner": "omm-lenka"
   }
 }
