@@ -106,6 +106,7 @@ export interface BookingRequestRow {
   caller_phone: string;
   service_type: ServiceType;
   requested_date: string;
+  preferred_time_slot?: string | null;
   crop: CropType;
   crop_urgency: 1 | 2 | 3;
   original_area_value: number | null;

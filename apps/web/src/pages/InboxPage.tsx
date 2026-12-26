@@ -589,7 +589,13 @@ export function InboxPage() {
                       </div>
                     ) : null}
                   </td>
-                  <td className="py-3 pr-3">{SERVICE_CATALOG[req.service_type].labelEn}</td>
+                  <td className="py-3 pr-3">
+                    <div>{SERVICE_CATALOG[req.service_type].labelEn}</div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      {req.requested_date}
+                      {req.preferred_time_slot ? ` · ${req.preferred_time_slot}` : ''}
+                    </div>
+                  </td>
                   <td className="py-3 pr-3">
                     <Badge tone={req.crop_urgency === 3 ? 'red' : req.crop_urgency === 2 ? 'amber' : 'slate'}>
                       {CROP_URGENCY_LABELS[req.crop_urgency].en}

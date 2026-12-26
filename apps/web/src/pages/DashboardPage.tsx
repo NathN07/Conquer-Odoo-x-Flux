@@ -343,6 +343,9 @@ export function DashboardPage() {
                 <Download className="h-4 w-4" />
                 {t('dashExportCsv')}
               </Button>
+              <Button variant="secondary" size="sm" onClick={() => window.print()}>
+                {lang === 'hi' ? 'प्रिंट / PDF' : 'Print / PDF'}
+              </Button>
             </div>
           </div>
         </div>
@@ -632,6 +635,64 @@ export function DashboardPage() {
       </SolidCard>
 
       <LiveMapAndWeather />
+
+      {/* Operator Pay, Loan EMIs & Subsidy Tracking */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SolidCard className="space-y-3">
+          <h3 className="text-base font-semibold">
+            {lang === 'hi' ? 'ऑपरेटर भुगतान (घंटे अनुसार)' : 'Operator Pay Summary'}
+          </h3>
+          <div className="space-y-2">
+            {(refQuery.data?.operators ?? []).map((op) => {
+              const opHours = (jobCardsQuery.data ?? [])
+                .filter((j) => j.operator_id === op.id)
+                .reduce((acc, j) => acc + Number(j.computed_hours ?? 0), 0);
+              const payPaise = Math.round(opHours * op.hourly_pay_paise);
+              return (
+                <div key={op.id} className="flex items-center justify-between rounded-xl border border-[var(--border-solid)] px-3 py-2 text-sm">
+                  <div>
+                    <span className="font-semibold">{op.full_name}</span>
+                    <span className="ml-2 text-xs text-[var(--text-muted)]">
+                      {opHours.toFixed(1)} hrs × {formatInrFromPaise(op.hourly_pay_paise)}/hr
+                    </span>
+                  </div>
+                  <span className="font-bold text-[#1B4D3E] dark:text-[#4BB08E]">
+                    {formatInrFromPaise(payPaise)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </SolidCard>
+
+        <SolidCard className="space-y-3">
+          <h3 className="text-base font-semibold">
+            {lang === 'hi' ? 'लोन EMI और सब्सिडी ट्रैकिंग' : 'Machine Loan EMIs & Subsidy Claims'}
+          </h3>
+          <div className="space-y-2">
+            {(refQuery.data?.machines ?? [])
+              .filter((m) => m.loan_emi_paise > 0 || m.subsidy_claim_amount_paise > 0)
+              .map((m) => (
+                <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-solid)] px-3 py-2 text-sm">
+                  <div>
+                    <div className="font-semibold">{m.code} · {m.name}</div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      EMI: {formatInrFromPaise(m.loan_emi_paise)}/mo
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-bold">
+                      {m.subsidy_percent}% Subsidy ({formatInrFromPaise(m.subsidy_claim_amount_paise)})
+                    </div>
+                    <Badge tone={m.subsidy_status === 'disbursed' ? 'mint' : m.subsidy_status === 'approved' ? 'amber' : 'slate'}>
+                      {m.subsidy_status}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </SolidCard>
+      </div>
     </div>
   );
 }

@@ -95,6 +95,22 @@ export function SchedulerPage() {
     }
     if (req.farmer_group_id) setGroupId(req.farmer_group_id);
     setServiceType(req.service_type);
+    if (req.requested_date) {
+      const slotHour = req.preferred_time_slot?.match(/^(\d{2}:\d{2})/)?.[1] ?? '09:00';
+      setStartLocal(`${req.requested_date}T${slotHour}`);
+      setCalendarDate(req.requested_date);
+    }
+  };
+
+  const [calendarDate, setCalendarDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  });
+  const shiftCalendarDate = (days: number) => {
+    const d = new Date(`${calendarDate}T00:00:00`);
+    d.setDate(d.getDate() + days);
+    setCalendarDate(d.toISOString().slice(0, 10));
   };
 
   if (initialRequestId && initialRequestId !== appliedUrlRequestId && requestsQuery.data) {
@@ -559,6 +575,206 @@ export function SchedulerPage() {
           </div>
         </SolidCard>
       </div>
+
+      {/* Day Schedule Board (06:00 - 20:00) by Machine & Operator */}
+      <SolidCard className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold">
+              Day Schedule Board (06:00 – 20:00 IST)
+            </h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              Current IST:{' '}
+              {new Date().toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}{' '}
+              · Click a free slot to prefill booking
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => shiftCalendarDate(-1)}>
+              ← Prev
+            </Button>
+            <Input
+              type="date"
+              className="w-40"
+              value={calendarDate}
+              onChange={(e) => setCalendarDate(e.target.value)}
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setCalendarDate(new Date().toISOString().slice(0, 10))}
+            >
+              Today
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => shiftCalendarDate(1)}>
+              Next →
+            </Button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-[var(--border-solid)] text-left text-[var(--text-muted)]">
+                <th className="py-2 pr-3 min-w-[170px]">Machine / Operator</th>
+                {[6, 8, 10, 12, 14, 16, 18].map((hr) => (
+                  <th key={hr} className="py-2 px-1.5 text-center min-w-[92px]">
+                    {String(hr).padStart(2, '0')}:00–{String(hr + 2).padStart(2, '0')}:00
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(refQuery.data?.machines ?? []).map((m) => {
+                const serviceDue =
+                  Number(m.current_engine_hours) - Number(m.last_service_hours) >=
+                  Number(m.service_interval_hours);
+                const dayBookings = (bookingsQuery.data ?? []).filter(
+                  (b) =>
+                    b.machine_id === m.id &&
+                    b.status !== 'cancelled' &&
+                    b.scheduled_start?.slice(0, 10) === calendarDate,
+                );
+                const dayRequests = (requestsQuery.data ?? []).filter(
+                  (r) =>
+                    (r.status === 'new' || r.status === 'triaged') &&
+                    r.requested_date === calendarDate &&
+                    ((r.service_type === 'combine_harvester' && m.category === 'combine_harvester') ||
+                      (r.service_type !== 'combine_harvester' && m.category === 'tractor')),
+                );
+                return (
+                  <tr key={m.id} className="border-b border-[var(--border-solid)]">
+                    <td className="py-2 pr-3 font-semibold">
+                      <div>{m.code}</div>
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        {m.status === 'breakdown'
+                          ? 'Breakdown'
+                          : serviceDue
+                            ? 'Service due'
+                            : m.category}
+                      </div>
+                    </td>
+                    {[6, 8, 10, 12, 14, 16, 18].map((hr) => {
+                      const slotStartMs = new Date(
+                        `${calendarDate}T${String(hr).padStart(2, '0')}:00:00+05:30`,
+                      ).getTime();
+                      const slotEndMs = slotStartMs + 2 * 3600 * 1000;
+                      const matchBk = dayBookings.find((b) => {
+                        const buf = (b.travel_buffer_minutes ?? 30) * 60000;
+                        const s = new Date(b.scheduled_start).getTime() - buf;
+                        const e = new Date(b.scheduled_end).getTime() + buf;
+                        return s < slotEndMs && e > slotStartMs;
+                      });
+                      const matchReq = dayRequests.find(
+                        (r) => Number(r.preferred_time_slot?.slice(0, 2) ?? -1) === hr,
+                      );
+                      return (
+                        <td key={hr} className="p-1 text-center">
+                          {m.status === 'breakdown' || serviceDue ? (
+                            <span className="block rounded bg-red-100 dark:bg-red-950/60 px-1.5 py-1 text-[10px] font-bold text-red-800 dark:text-red-200">
+                              {m.status === 'breakdown' ? 'Breakdown' : 'Service'}
+                            </span>
+                          ) : matchBk ? (
+                            <span className="block rounded bg-[#1B4D3E] px-1.5 py-1 text-[10px] font-bold text-white">
+                              Booked (+buf)
+                            </span>
+                          ) : matchReq ? (
+                            <button
+                              type="button"
+                              onClick={() => applyRequestSelection(matchReq.id)}
+                              className="w-full rounded bg-amber-100 dark:bg-amber-950/60 px-1.5 py-1 text-[10px] font-bold text-amber-900 dark:text-amber-200"
+                            >
+                              Requested
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (m.category === 'combine_harvester') {
+                                  setServiceType('combine_harvester');
+                                }
+                                setMachineId(m.id);
+                                setStartLocal(
+                                  `${calendarDate}T${String(hr).padStart(2, '0')}:00`,
+                                );
+                              }}
+                              className="w-full rounded border border-emerald-300 dark:border-emerald-800 px-1.5 py-1 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                            >
+                              Free
+                            </button>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+              {(refQuery.data?.operators ?? []).map((op) => {
+                const dayBookings = (bookingsQuery.data ?? []).filter(
+                  (b) =>
+                    b.operator_id === op.id &&
+                    b.status !== 'cancelled' &&
+                    b.scheduled_start?.slice(0, 10) === calendarDate,
+                );
+                return (
+                  <tr key={op.id} className="border-b border-[var(--border-solid)] bg-black/[0.02] dark:bg-white/[0.02]">
+                    <td className="py-2 pr-3 font-semibold">
+                      <div>{op.full_name}</div>
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        {op.is_available ? 'Operator · Free' : `Away: ${op.unavailable_reason ?? ''}`}
+                      </div>
+                    </td>
+                    {[6, 8, 10, 12, 14, 16, 18].map((hr) => {
+                      const slotStartMs = new Date(
+                        `${calendarDate}T${String(hr).padStart(2, '0')}:00:00+05:30`,
+                      ).getTime();
+                      const slotEndMs = slotStartMs + 2 * 3600 * 1000;
+                      const matchBk = dayBookings.find((b) => {
+                        const buf = (b.travel_buffer_minutes ?? 30) * 60000;
+                        const s = new Date(b.scheduled_start).getTime() - buf;
+                        const e = new Date(b.scheduled_end).getTime() + buf;
+                        return s < slotEndMs && e > slotStartMs;
+                      });
+                      return (
+                        <td key={hr} className="p-1 text-center">
+                          {!op.is_available ? (
+                            <span className="block rounded bg-slate-200 dark:bg-slate-800 px-1.5 py-1 text-[10px] text-slate-600 dark:text-slate-300">
+                              Away
+                            </span>
+                          ) : matchBk ? (
+                            <span className="block rounded bg-[#1B4D3E] px-1.5 py-1 text-[10px] font-bold text-white">
+                              Booked (+buf)
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOperatorId(op.id);
+                                setStartLocal(
+                                  `${calendarDate}T${String(hr).padStart(2, '0')}:00`,
+                                );
+                              }}
+                              className="w-full rounded border border-emerald-300 dark:border-emerald-800 px-1.5 py-1 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                            >
+                              Free
+                            </button>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </SolidCard>
 
       {/* Active Schedule & Bulk Rain Reschedule */}
       <SolidCard className="space-y-4">
