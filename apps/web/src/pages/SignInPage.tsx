@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion, useScroll, useTransform } from 'motion/react';
 import {
   ArrowDown,
@@ -46,15 +46,23 @@ export function SignInPage() {
   const [farmerPinConfirm, setFarmerPinConfirm] = useState('');
   const [farmerAuthMode, setFarmerAuthMode] = useState<'login' | 'register'>('login');
   const [farmerFullName, setFarmerFullName] = useState('');
+  const [farmerVillageId, setFarmerVillageId] = useState('');
+  const [villages, setVillages] = useState<Array<{ id: string; name_en: string; name_hi: string }>>([]);
   const [farmerAuthed, setFarmerAuthed] = useState(false);
-  const [farmerName, setFarmerName] = useState('');
-  const [farmerService, setFarmerService] = useState('tractor_rotavator');
-  const [farmerCrop, setFarmerCrop] = useState('Soybean');
-  const [farmerAcres, setFarmerAcres] = useState('2.5');
-  const [farmerDate, setFarmerDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [farmerSlots, setFarmerSlots] = useState<Array<{ label: string; available: boolean }>>([]);
-  const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [farmerRequests, setFarmerRequests] = useState<Array<{ id: string; service_type: string; status: string; preferred_date: string }>>([]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase
+      .from('villages')
+      .select('id, name_en, name_hi')
+      .order('name_en')
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setVillages(data as Array<{ id: string; name_en: string; name_hi: string }>);
+        }
+      });
+  }, []);
 
   const heroRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({
@@ -154,6 +162,7 @@ export function SignInPage() {
         phone: farmerPhone,
         pin: farmerPin,
         full_name: farmerFullName,
+        village_id: farmerVillageId,
       },
     });
     if (fnErr || data?.error) {
@@ -528,6 +537,22 @@ export function SignInPage() {
                     <div>
                       <label className="block text-xs font-semibold mb-1">{lang === 'hi' ? 'पूरा नाम' : 'Full Name'}</label>
                       <Input required value={farmerFullName} onChange={(e) => setFarmerFullName(e.target.value)} placeholder="Ramesh Patidar" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">{lang === 'hi' ? 'गाँव चुनें' : 'Select Village'}</label>
+                      <select
+                        required
+                        value={farmerVillageId}
+                        onChange={(e) => setFarmerVillageId(e.target.value)}
+                        className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-solid)] px-3 py-2 text-sm"
+                      >
+                        <option value="">{lang === 'hi' ? '-- गाँव चुनें --' : '-- Select Village --'}</option>
+                        {villages.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {lang === 'hi' ? v.name_hi : v.name_en}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className="block text-xs font-semibold mb-1">{lang === 'hi' ? 'मोबाइल नंबर (10 अंक)' : '10-digit Mobile Number'}</label>

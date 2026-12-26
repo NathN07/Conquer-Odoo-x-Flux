@@ -79,6 +79,9 @@ export default function FarmerPortalScreen() {
   // Farmer data state
   const [farmer, setFarmer] = useState<FarmerProfile | null>(null);
   const [villages, setVillages] = useState<VillageOption[]>([]);
+  const [villagesError, setVillagesError] = useState<string | null>(null);
+  const [loadingVillages, setLoadingVillages] = useState(false);
+  const [villageSearch, setVillageSearch] = useState('');
   const [fields, setFields] = useState<FieldOption[]>([]);
   const [requests, setRequests] = useState<FarmerRequestRow[]>([]);
   const [tab, setTab] = useState<'book' | 'requests'>('book');
@@ -106,6 +109,25 @@ export default function FarmerPortalScreen() {
   const [showCustomDate, setShowCustomDate] = useState(false);
   const [submittingReq, setSubmittingReq] = useState(false);
 
+  const loadPublicVillages = useCallback(async () => {
+    if (!supabase) return;
+    setLoadingVillages(true);
+    setVillagesError(null);
+    const { data, error } = await supabase
+      .from('villages')
+      .select('id, name_en, name_hi')
+      .order('name_en');
+    if (error) {
+      setVillagesError(error.message);
+    } else if (Array.isArray(data)) {
+      setVillages(data as unknown as VillageOption[]);
+    }
+    setLoadingVillages(false);
+  }, []);
+
+  useEffect(() => {
+    void loadPublicVillages();
+  }, [loadPublicVillages]);
   const dateOffsetIso = (days: number) => {
     const d = new Date();
     d.setDate(d.getDate() + days);
@@ -521,22 +543,45 @@ export default function FarmerPortalScreen() {
               <Text style={styles.label}>{lang === 'hi' ? 'पूरा नाम' : 'Full Name'}</Text>
               <TextInput style={styles.input} placeholder="Ramesh Patidar" value={newName} onChangeText={setNewName} />
               <Text style={styles.label}>{lang === 'hi' ? 'गाँव चुनें' : 'Select Village'}</Text>
-              <View style={styles.chipWrap}>
-                {villages.slice(0, 8).map((v) => {
-                  const active = newVillageId === v.id;
-                  return (
-                    <Pressable
-                      key={v.id}
-                      style={[styles.chip, active && styles.chipActive]}
-                      onPress={() => setNewVillageId(v.id)}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {lang === 'hi' ? v.name_hi : v.name_en}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <TextInput
+                style={styles.input}
+                placeholder={lang === 'hi' ? 'गाँव खोजें...' : 'Search village...'}
+                value={villageSearch}
+                onChangeText={setVillageSearch}
+              />
+              {villagesError ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.errorText}>{villagesError}</Text>
+                  <Pressable style={styles.secondaryBtn} onPress={() => void loadPublicVillages()}>
+                    <Text style={styles.secondaryBtnText}>{lang === 'hi' ? 'पुनः प्रयास करें' : 'Retry'}</Text>
+                  </Pressable>
+                </View>
+              ) : loadingVillages ? (
+                <ActivityIndicator size="small" color="#1B4D3E" />
+              ) : (
+                <View style={styles.chipWrap}>
+                  {villages
+                    .filter((v) => {
+                      const q = villageSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return v.name_en.toLowerCase().includes(q) || v.name_hi.toLowerCase().includes(q);
+                    })
+                    .map((v) => {
+                      const active = newVillageId === v.id;
+                      return (
+                        <Pressable
+                          key={v.id}
+                          style={[styles.chip, active && styles.chipActive]}
+                          onPress={() => setNewVillageId(v.id)}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {lang === 'hi' ? v.name_hi : v.name_en}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                </View>
+              )}
             </>
           ) : null}
 
