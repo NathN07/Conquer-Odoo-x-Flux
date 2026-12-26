@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-leaf-950: #0a241b;
+  --color-leaf-900: #11362a;
+  --color-leaf-800: #1b4d3e;
+  --color-leaf-700: #246450;
+  --color-leaf-600: #2e7d63;
+  --color-leaf-500: #3a9979;
+  --color-mint-50: #f2fbf7;
+  --color-mint-100: #e2f5ec;
+  --color-mint-200: #c3e8d7;
+  --color-amber-500: #d97706;
+  --color-amber-100: #fef3c7;
+  --color-amber-900: #78350f;
+}
+
+:root {
+  --bg-canvas: #f2fbf7;
+  --bg-surface: #ffffff;
+  --bg-surface-solid: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.78);
+  --border-glass: rgba(27, 77, 62, 0.16);
+  --border-solid: #cfe2d8;
+  --text-primary: #0d231b;
+  --text-muted: #456257;
+  --accent-primary: #1b4d3e;
+  --accent-hover: #143b2f;
+  --accent-amber: #d97706;
+}
+
+.dark {
+  --bg-canvas: #081812;
+  --bg-surface: #0f261e;
+  --bg-surface-solid: #112920;
+  --bg-glass: rgba(15, 38, 30, 0.78);
+  --border-glass: rgba(195, 232, 215, 0.16);
+  --border-solid: #23493b;
+  --text-primary: #eefaf4;
+  --text-muted: #9ec3b3;
+  --accent-primary: #3a9979;
+  --accent-hover: #4bb08e;
+  --accent-amber: #f59e0b;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(at 15% 10%, rgba(58, 153, 121, 0.16), transparent 45%),
+    radial-gradient(at 85% 20%, rgba(217, 119, 6, 0.08), transparent 40%);
+  color: var(--text-primary);
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+
+/* Glassmorphism for navigation, dashboard KPI cards, and dialogs */
+.glass-panel {
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-glass);
+}
+
+/* Solid high-contrast surfaces for data tables, forms, and sunlight mobile job views */
+.solid-panel {
+  background-color: var(--bg-surface-solid);
+  border: 1px solid var(--border-solid);
+}
+
+.sunlight-panel {
+  background-color: #ffffff;
+  color: #091712;
+  border: 2px solid #1b4d3e;
+}

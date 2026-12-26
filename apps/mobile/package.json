@@ -1,0 +1,14 @@
+{
+  "name": "@dharti/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dharti Agri Rentals Expo React Native app (scheduled after web end-to-end demo)",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node -e \"console.log('mobile placeholder ok')\""
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

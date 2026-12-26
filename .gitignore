@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.expo/
+.vercel/
+*.tsbuildinfo
+
+# Environment and secrets (NEVER commit secrets)
+.env
+.env.local
+.env.*.local
+supabase/.env
+*.pem
+*.key
+
+# Supabase local temp
+supabase/.branches/
+supabase/.temp/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+coverage/
