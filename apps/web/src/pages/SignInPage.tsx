@@ -54,8 +54,8 @@ export function SignInPage() {
       title: lang === 'hi' ? 'कोई भी कॉल या वॉइस नोट न छूटे' : 'Every call, missed call & voice note captured',
       desc:
         lang === 'hi'
-          ? 'किसान का खेत एक बार एकड़ में सेव होता है — दोबारा बीघा पूछने की ज़रूरत नहीं। बुकिंग की पुष्टि सीधे हिंदी WhatsApp पर।'
-          : 'Fields are saved once in acres so returning farmers never repeat themselves. Confirmations go out in simple Hindi.',
+          ? 'किसान का खेत एक बार एकड़ में सेव होता है — दोबारा बीघा पूछने की ज़रूरत नहीं। बुकिंग की पुष्टि हिंदी संदेश लॉग (सिमुलेट मोड) में दर्ज होती है।'
+          : 'Fields are saved once in acres so returning farmers never repeat themselves. Confirmations are logged in simple Hindi (WhatsApp simulate mode).',
     },
     {
       month: lang === 'hi' ? 'जुलाई · 100 मिमी बारिश के बाद' : 'July · After the 100 mm rain',
