@@ -409,3 +409,54 @@ export async function getSignedJobPhotoUrl(path: string): Promise<string | null>
   if (error) return null;
   return data.signedUrl;
 }
+
+export interface ToolRow {
+  id: string;
+  code: string;
+  name_en: string;
+  name_hi: string;
+  category: 'battery_sprayer' | 'water_pump' | 'other';
+  daily_rate_paise: number;
+  deposit_paise: number;
+  status: 'available' | 'checked_out' | 'damaged' | 'retired';
+}
+
+export interface ToolRentalRow {
+  id: string;
+  tool_id: string;
+  farmer_id: string;
+  checked_out_at: string;
+  due_back_at: string;
+  returned_at: string | null;
+  checkout_condition: string;
+  return_condition: string | null;
+  daily_rate_paise: number;
+  deposit_paise: number;
+  late_fee_paise_per_day: number;
+  rental_charge_paise: number;
+  late_charge_paise: number;
+  damage_deduction_paise: number;
+  refund_paise: number;
+  balance_due_paise: number;
+  status: 'checked_out' | 'returned' | 'overdue' | 'lost';
+  notes: string | null;
+  tools?: { code: string; name_en: string; name_hi: string; category: string } | null;
+  farmers?: { full_name: string; phone: string; villages?: { name_en: string } | null } | null;
+}
+
+export async function fetchToolsAndRentals() {
+  const client = requireClient();
+  const [toolsRes, rentalsRes] = await Promise.all([
+    client.from('tools').select('*').order('code'),
+    client
+      .from('tool_rentals')
+      .select('*, tools(code, name_en, name_hi, category), farmers(full_name, phone, villages(name_en))')
+      .order('checked_out_at', { ascending: false }),
+  ]);
+  if (toolsRes.error) throw toolsRes.error;
+  if (rentalsRes.error) throw rentalsRes.error;
+  return {
+    tools: (toolsRes.data ?? []) as ToolRow[],
+    rentals: (rentalsRes.data ?? []) as ToolRentalRow[],
+  };
+}

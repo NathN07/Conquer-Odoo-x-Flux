@@ -1480,6 +1480,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      checkin_small_tool: {
+        Args: {
+          p_damage_deduction_paise?: number
+          p_mark_tool_damaged?: boolean
+          p_notes?: string
+          p_rental_id: string
+          p_return_condition?: string
+        }
+        Returns: Json
+      }
+      checkout_small_tool: {
+        Args: {
+          p_checkout_condition?: string
+          p_expected_days?: number
+          p_farmer_id: string
+          p_notes?: string
+          p_tool_id: string
+        }
+        Returns: string
+      }
       generate_bill_for_job_card: {
         Args: { p_job_card_id: string }
         Returns: string

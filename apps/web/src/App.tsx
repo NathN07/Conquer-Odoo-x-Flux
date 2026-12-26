@@ -15,6 +15,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { SchedulerPage } from './pages/SchedulerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignInPage } from './pages/SignInPage';
+import { ToolsPage } from './pages/ToolsPage';
 import { WhatsAppPage } from './pages/WhatsAppPage';
 
 const queryClient = new QueryClient({
@@ -49,7 +50,7 @@ function AppRoutes() {
         <Route path="/scheduler" element={<SchedulerPage />} />
         <Route path="/job-card" element={<JobCardPage />} />
         <Route path="/billing" element={<BillingPage />} />
-        <Route path="/tools" element={<OverviewPage sectionTitle="Small Tools Desk (Phase 4)" />} />
+        <Route path="/tools" element={<ToolsPage />} />
         <Route
           path="/maintenance"
           element={<OverviewPage sectionTitle="Fleet & Maintenance (Phase 5)" />}

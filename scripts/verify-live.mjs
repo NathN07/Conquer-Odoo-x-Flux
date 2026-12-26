@@ -200,3 +200,40 @@ const imgResp = await fetch(signedData.signedUrl);
 assert.equal(imgResp.status, 200);
 await ownerClient.storage.from('job-photos').remove([testPhotoPath]);
 console.log('✓ 5. Live Storage upload & signed URL verified');
+
+// 6. Small Tools Desk live checkout + checkin RPCs (BS-01)
+const BS01 = '00000000-0000-4000-8004-000000000001';
+const { data: rentalId, error: coErr } = await managerClient.rpc('checkout_small_tool', {
+  p_tool_id: BS01,
+  p_farmer_id: FARMER_ID,
+  p_expected_days: 1,
+  p_checkout_condition: 'Good - live test',
+  p_notes: 'live verification',
+});
+assert.equal(coErr, null, coErr?.message);
+assert.ok(rentalId);
+
+// Double checkout must fail
+const { error: doubleCoErr } = await managerClient.rpc('checkout_small_tool', {
+  p_tool_id: BS01,
+  p_farmer_id: FARMER_ID,
+  p_expected_days: 1,
+});
+assert.ok(doubleCoErr, 'Second checkout of checked-out tool must fail');
+
+// Check in with Rs 200 (20000 paise) damage deduction -> Rs 300 rent + Rs 200 damage = Rs 500 refund
+const { data: settlement, error: ciErr } = await managerClient.rpc('checkin_small_tool', {
+  p_rental_id: rentalId,
+  p_return_condition: 'Cracked tank',
+  p_damage_deduction_paise: 20000,
+  p_mark_tool_damaged: false,
+  p_notes: 'live verification complete',
+});
+assert.equal(ciErr, null, ciErr?.message);
+assert.equal(settlement.rental_charge_paise, 30000);
+assert.equal(settlement.damage_deduction_paise, 20000);
+assert.equal(settlement.refund_paise, 50000);
+
+// Cleanup test rental & WhatsApp messages
+await managerClient.from('tool_rentals').delete().eq('id', rentalId);
+console.log('✓ 6. Live Small Tools Desk checkout, overlap guard & deposit settlement verified');

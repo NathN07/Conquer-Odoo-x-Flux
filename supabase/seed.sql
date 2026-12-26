@@ -342,3 +342,35 @@ values
     'simulated', true
   )
 on conflict (id) do nothing;
+-- Demo active & overdue small tool checkouts
+insert into public.tool_rentals (
+  id, tool_id, farmer_id, checked_out_at, due_back_at,
+  checkout_condition, daily_rate_paise, deposit_paise, late_fee_paise_per_day,
+  status, notes, is_demo
+)
+values
+  (
+    '00000000-0000-4000-8016-000000000001',
+    '00000000-0000-4000-8004-000000000002',
+    '00000000-0000-4000-8006-000000000004',
+    now() - interval '3 days',
+    now() - interval '2 days',
+    'Good - 16L tank & nozzle intact, full charge',
+    30000, 100000, 15000,
+    'overdue',
+    'Whitefly spray checkout - 2 days overdue',
+    true
+  ),
+  (
+    '00000000-0000-4000-8016-000000000002',
+    '00000000-0000-4000-8004-000000000005',
+    '00000000-0000-4000-8006-000000000002',
+    now() - interval '7 days',
+    now() - interval '5 days',
+    'Good - Honda 3HP pump + suction pipe',
+    30000, 100000, 15000,
+    'overdue',
+    'Water pump overdue 5 days - farmer not answering call',
+    true
+  )
+on conflict (id) do nothing;
