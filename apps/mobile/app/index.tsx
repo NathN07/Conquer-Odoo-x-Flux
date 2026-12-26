@@ -176,6 +176,28 @@ export default function OperatorHomeScreen() {
     }, [session, fetchAssignedJobs, refreshOfflineQueue]),
   );
 
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase
+      .from('owner_settings')
+      .select(
+        'tractor_rotavator_rate_paise_per_hour, seed_drill_rate_paise_per_acre, harvester_rate_paise_per_acre, small_tool_rate_paise_per_day, small_tool_deposit_paise',
+      )
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data) {
+          setRates({
+            tractorPerHour: data.tractor_rotavator_rate_paise_per_hour ?? DEFAULT_OWNER_SETTINGS.tractorRotavatorRatePaisePerHour,
+            seedDrillPerAcre: data.seed_drill_rate_paise_per_acre ?? DEFAULT_OWNER_SETTINGS.seedDrillRatePaisePerAcre,
+            harvesterPerAcre: data.harvester_rate_paise_per_acre ?? DEFAULT_OWNER_SETTINGS.combineHarvesterRatePaisePerAcre,
+            smallToolPerDay: data.small_tool_rate_paise_per_day ?? DEFAULT_OWNER_SETTINGS.smallToolRatePaisePerDay,
+            smallToolDeposit: data.small_tool_deposit_paise ?? DEFAULT_OWNER_SETTINGS.smallToolDepositPaise,
+          });
+        }
+      });
+  }, []);
+
   const handleSignIn = async () => {
     if (!supabase) return;
     setSigningIn(true);
@@ -276,28 +298,6 @@ export default function OperatorHomeScreen() {
       </View>
     );
   }
-
-  useEffect(() => {
-    if (!supabase) return;
-    void supabase
-      .from('owner_settings')
-      .select(
-        'tractor_rotavator_rate_paise_per_hour, seed_drill_rate_paise_per_acre, harvester_rate_paise_per_acre, small_tool_rate_paise_per_day, small_tool_deposit_paise',
-      )
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data) {
-          setRates({
-            tractorPerHour: data.tractor_rotavator_rate_paise_per_hour ?? DEFAULT_OWNER_SETTINGS.tractorRotavatorRatePaisePerHour,
-            seedDrillPerAcre: data.seed_drill_rate_paise_per_acre ?? DEFAULT_OWNER_SETTINGS.seedDrillRatePaisePerAcre,
-            harvesterPerAcre: data.harvester_rate_paise_per_acre ?? DEFAULT_OWNER_SETTINGS.combineHarvesterRatePaisePerAcre,
-            smallToolPerDay: data.small_tool_rate_paise_per_day ?? DEFAULT_OWNER_SETTINGS.smallToolRatePaisePerDay,
-            smallToolDeposit: data.small_tool_deposit_paise ?? DEFAULT_OWNER_SETTINGS.smallToolDepositPaise,
-          });
-        }
-      });
-  }, []);
 
   if (!session || forceLanding) {
     const istNow = new Date().toLocaleString('en-IN', {
