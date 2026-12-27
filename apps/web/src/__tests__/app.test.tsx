@@ -13,8 +13,8 @@ import { formatSupabaseError } from '../lib/queries';
 import { I18nProvider } from '../lib/i18n';
 import { ThemeProvider } from '../lib/theme';
 import { AuthProvider } from '../lib/auth';
-import { WhatsAppPage } from '../pages/WhatsAppPage';
-import { InboxPage } from '../pages/InboxPage';
+import { WhatsAppPage } from '../pages/bookings/WhatsAppPage';
+import { InboxPage } from '../pages/bookings/InboxPage';
 
 describe('@dharti/web end-to-end demo shell', () => {
   it('renders Owner Dashboard with canonical non-GST rates when Supabase is unconfigured', () => {

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Settings } from 'lucide-react';
-import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
-import { fetchReferenceData, formatSupabaseError, type OwnerSettingsRow } from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { useAuth } from '../lib/auth-context';
+import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
+import { fetchReferenceData, formatSupabaseError, type OwnerSettingsRow } from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { useAuth } from '../../lib/auth-context';
 
 function SettingsForm({
   settings,

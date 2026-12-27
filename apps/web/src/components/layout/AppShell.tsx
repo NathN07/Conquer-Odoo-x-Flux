@@ -17,11 +17,11 @@ import {
   LogOut,
   Users,
 } from 'lucide-react';
-import { useAuth } from '../lib/auth-context';
-import { cn } from '../lib/cn';
-import { useI18n, type TranslationKey } from '../lib/i18n-context';
-import { useTheme } from '../lib/theme-context';
-import { Badge, Button } from './ui/primitives';
+import { useAuth } from '../../lib/auth-context';
+import { cn } from '../../lib/cn';
+import { useI18n, type TranslationKey } from '../../lib/i18n-context';
+import { useTheme } from '../../lib/theme-context';
+import { Badge, Button } from '../ui/primitives';
 
 interface NavItem {
   to: string;

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { CloudRain, MapPin, Sun } from 'lucide-react';
-import { SolidCard } from './ui/primitives';
-import { useI18n } from '../lib/i18n-context';
-import { supabase } from '../lib/supabase';
+import { SolidCard } from '../ui/primitives';
+import { useI18n } from '../../lib/i18n-context';
+import { supabase } from '../../lib/supabase';
 
 interface WeatherDay {
   date: string;

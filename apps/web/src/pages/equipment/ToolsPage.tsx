@@ -7,16 +7,16 @@ import {
   formatInrFromPaise,
 } from '@dharti/shared';
 import { AlertTriangle, CheckCircle2, Hammer, RotateCcw } from 'lucide-react';
-import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
 import {
   fetchFarmersAndFields,
   fetchReferenceData,
   fetchToolsAndRentals,
   formatSupabaseError,
   type ToolRentalRow,
-} from '../lib/queries';
-import { ManageToolsCard } from '../components/AddEquipment';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+} from '../../lib/queries';
+import { ManageToolsCard } from '../../components/equipment/AddEquipment';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 export function ToolsPage() {
   const queryClient = useQueryClient();

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { KeyRound, Users } from 'lucide-react';
-import { Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
-import { useI18n } from '../lib/i18n-context';
-import { formatSupabaseError } from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
+import { useI18n } from '../../lib/i18n-context';
+import { formatSupabaseError } from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface FarmerRow {
   id: string;

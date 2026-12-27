@@ -2,16 +2,16 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SERVICE_CATALOG, formatInrFromPaise } from '@dharti/shared';
 import { Camera, CheckCircle2, Fuel, KeyRound, SunMedium } from 'lucide-react';
-import { SignaturePad } from '../components/SignaturePad';
-import { Badge, Button, Input, PageHeaderBand, StatePanel } from '../components/ui/primitives';
+import { SignaturePad } from '../../components/bookings/SignaturePad';
+import { Badge, Button, Input, PageHeaderBand, StatePanel } from '../../components/ui/primitives';
 import {
   fetchBookings,
   fetchJobCards,
   formatSupabaseError,
   getSignedJobPhotoUrl,
   uploadJobPhoto,
-} from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+} from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 export function JobCardPage() {
   const queryClient = useQueryClient();

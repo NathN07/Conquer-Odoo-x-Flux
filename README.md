@@ -4,6 +4,8 @@ A unified farm machinery rental management platform for **Dharti Agri Rentals** 
 
 **Live Web App:** https://dharti-agri-rentals.vercel.app
 
+**New here? Read [STRUCTURE.md](STRUCTURE.md) to see which folder does what.**
+
 ---
 
 ## The Problem & Features Mapped to `docs/problem.pdf`

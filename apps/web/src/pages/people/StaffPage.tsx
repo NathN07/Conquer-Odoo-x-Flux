@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ShieldAlert, UserCheck, UserX, Users } from 'lucide-react';
-import { Badge, Button, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
-import { useAuth } from '../lib/auth-context';
-import { useI18n } from '../lib/i18n-context';
-import { formatSupabaseError } from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { Badge, Button, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
+import { useAuth } from '../../lib/auth-context';
+import { useI18n } from '../../lib/i18n-context';
+import { formatSupabaseError } from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface StaffRow {
   id: string;

@@ -1,25 +1,25 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppShell } from './components/AppShell';
+import { AppShell } from './components/layout/AppShell';
 import { StatePanel } from './components/ui/primitives';
 import { AuthProvider } from './lib/auth';
 import { useAuth } from './lib/auth-context';
 import { I18nProvider } from './lib/i18n';
 import { isSupabaseConfigured } from './lib/supabase';
 import { ThemeProvider } from './lib/theme';
-import { BillingPage } from './pages/BillingPage';
-import { FarmersPage } from './pages/FarmersPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { InboxPage } from './pages/InboxPage';
-import { JobCardPage } from './pages/JobCardPage';
-import { MaintenancePage } from './pages/MaintenancePage';
-import { ManagerHomePage } from './pages/ManagerHomePage';
-import { SchedulerPage } from './pages/SchedulerPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { SignInPage } from './pages/SignInPage';
-import { StaffPage } from './pages/StaffPage';
-import { ToolsPage } from './pages/ToolsPage';
-import { WhatsAppPage } from './pages/WhatsAppPage';
+import { BillingPage } from './pages/billing/BillingPage';
+import { FarmersPage } from './pages/people/FarmersPage';
+import { DashboardPage } from './pages/dashboard/DashboardPage';
+import { InboxPage } from './pages/bookings/InboxPage';
+import { JobCardPage } from './pages/bookings/JobCardPage';
+import { MaintenancePage } from './pages/equipment/MaintenancePage';
+import { ManagerHomePage } from './pages/dashboard/ManagerHomePage';
+import { SchedulerPage } from './pages/bookings/SchedulerPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
+import { SignInPage } from './pages/auth/SignInPage';
+import { StaffPage } from './pages/people/StaffPage';
+import { ToolsPage } from './pages/equipment/ToolsPage';
+import { WhatsAppPage } from './pages/bookings/WhatsAppPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {

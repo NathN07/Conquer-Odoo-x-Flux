@@ -16,11 +16,11 @@ import {
   Wheat,
   Wrench,
 } from 'lucide-react';
-import { Button, GlassCard, Input } from '../components/ui/primitives';
-import { useAuth } from '../lib/auth-context';
-import { useI18n } from '../lib/i18n-context';
-import { supabase } from '../lib/supabase';
-import { useTheme } from '../lib/theme-context';
+import { Button, GlassCard, Input } from '../../components/ui/primitives';
+import { useAuth } from '../../lib/auth-context';
+import { useI18n } from '../../lib/i18n-context';
+import { supabase } from '../../lib/supabase';
+import { useTheme } from '../../lib/theme-context';
 
 export function SignInPage() {
   const { signInWithPassword } = useAuth();

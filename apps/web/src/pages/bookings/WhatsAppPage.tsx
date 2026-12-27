@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare, Send } from 'lucide-react';
-import { Badge, Button, Input, SolidCard, StatePanel } from '../components/ui/primitives';
-import { fetchWhatsAppMessages, formatSupabaseError } from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { Badge, Button, Input, SolidCard, StatePanel } from '../../components/ui/primitives';
+import { fetchWhatsAppMessages, formatSupabaseError } from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 const META_TEMPLATES = [
   {

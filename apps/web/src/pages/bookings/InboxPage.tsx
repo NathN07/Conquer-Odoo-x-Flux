@@ -13,14 +13,14 @@ import {
   type ServiceType,
 } from '@dharti/shared';
 import { PhoneMissed, Plus, ArrowRight, UserPlus, Inbox } from 'lucide-react';
-import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
 import {
   fetchBookingRequests,
   fetchFarmersAndFields,
   fetchReferenceData,
   formatSupabaseError,
-} from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+} from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 export function InboxPage() {
   const navigate = useNavigate();

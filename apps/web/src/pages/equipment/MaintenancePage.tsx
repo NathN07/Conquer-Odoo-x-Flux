@@ -3,15 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { formatInrFromPaise } from '@dharti/shared';
 import { AlertTriangle, ArrowRight, CheckCircle2, Package, Sprout, Wrench } from 'lucide-react';
-import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
 import {
   fetchBookingRequests,
   fetchMaintenanceData,
   fetchReferenceData,
   formatSupabaseError,
-} from '../lib/queries';
-import { AddMachineCard } from '../components/AddEquipment';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+} from '../../lib/queries';
+import { AddMachineCard } from '../../components/equipment/AddEquipment';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 export function MaintenancePage() {
   const navigate = useNavigate();

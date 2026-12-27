@@ -23,10 +23,10 @@ import {
   UserCheck,
   Wrench,
 } from 'lucide-react';
-import { Badge, Button, GlassCard, SolidCard, StatePanel } from '../components/ui/primitives';
-import { LiveMapAndWeather } from '../components/LiveMapAndWeather';
-import { SevenDayScheduleCalendar } from '../components/SevenDayScheduleCalendar';
-import { useI18n } from '../lib/i18n-context';
+import { Badge, Button, GlassCard, SolidCard, StatePanel } from '../../components/ui/primitives';
+import { LiveMapAndWeather } from '../../components/dashboard/LiveMapAndWeather';
+import { SevenDayScheduleCalendar } from '../../components/dashboard/SevenDayScheduleCalendar';
+import { useI18n } from '../../lib/i18n-context';
 import {
   fetchBillsAndPayments,
   fetchBookingRequests,
@@ -35,8 +35,8 @@ import {
   fetchJobCards,
   fetchReferenceData,
   formatSupabaseError,
-} from '../lib/queries';
-import { isSupabaseConfigured } from '../lib/supabase';
+} from '../../lib/queries';
+import { isSupabaseConfigured } from '../../lib/supabase';
 
 type PeriodFilter = 'today' | 'week' | 'season';
 

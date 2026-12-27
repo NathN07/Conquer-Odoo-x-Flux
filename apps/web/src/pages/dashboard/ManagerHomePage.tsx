@@ -1,17 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, ClipboardCheck, Inbox } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { LiveMapAndWeather } from '../components/LiveMapAndWeather';
-import { SevenDayScheduleCalendar } from '../components/SevenDayScheduleCalendar';
-import { Badge, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
-import { useI18n } from '../lib/i18n-context';
+import { LiveMapAndWeather } from '../../components/dashboard/LiveMapAndWeather';
+import { SevenDayScheduleCalendar } from '../../components/dashboard/SevenDayScheduleCalendar';
+import { Badge, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
+import { useI18n } from '../../lib/i18n-context';
 import {
   fetchBookingRequests,
   fetchBookings,
   fetchJobCards,
   formatSupabaseError,
-} from '../lib/queries';
-import { isSupabaseConfigured } from '../lib/supabase';
+} from '../../lib/queries';
+import { isSupabaseConfigured } from '../../lib/supabase';
 
 export function ManagerHomePage() {
   const { lang } = useI18n();

@@ -8,16 +8,16 @@ import {
   type ServiceType,
 } from '@dharti/shared';
 import { AlertTriangle, CalendarCheck, CloudRain, ShieldAlert, ArrowUpCircle } from 'lucide-react';
-import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, GlassCard, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
 import {
   fetchBookingRequests,
   fetchBookings,
   fetchFarmersAndFields,
   fetchReferenceData,
   formatSupabaseError,
-} from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { useAuth } from '../lib/auth-context';
+} from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { useAuth } from '../../lib/auth-context';
 
 export function SchedulerPage() {
   const [searchParams] = useSearchParams();

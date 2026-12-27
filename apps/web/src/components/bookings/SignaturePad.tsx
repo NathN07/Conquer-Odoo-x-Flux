@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import { Eraser, PenTool } from 'lucide-react';
-import { Button } from './ui/primitives';
+import { Button } from '../ui/primitives';
 
 export function SignaturePad({
   value,

@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SERVICE_CATALOG } from '@dharti/shared';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Plus } from 'lucide-react';
-import { Badge, Button, SolidCard } from './ui/primitives';
-import { useI18n } from '../lib/i18n-context';
-import type { BookingRequestRow, BookingRow } from '../lib/queries';
+import { Badge, Button, SolidCard } from '../ui/primitives';
+import { useI18n } from '../../lib/i18n-context';
+import type { BookingRequestRow, BookingRow } from '../../lib/queries';
 
 function toIstDateKey(input: string | Date): string {
   const date = typeof input === 'string' ? new Date(input) : input;

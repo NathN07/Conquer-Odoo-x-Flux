@@ -2,16 +2,16 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatInrFromPaise, type PaymentMethod } from '@dharti/shared';
 import { Check, IndianRupee, MessageCircle, ReceiptIndianRupee, Scale } from 'lucide-react';
-import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../components/ui/primitives';
+import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
 import {
   fetchBillsAndPayments,
   fetchJobCards,
   formatSupabaseError,
   type BillRow,
   type JobCardRow,
-} from '../lib/queries';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { useAuth } from '../lib/auth-context';
+} from '../../lib/queries';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { useAuth } from '../../lib/auth-context';
 
 export function BillingPage() {
   const queryClient = useQueryClient();
