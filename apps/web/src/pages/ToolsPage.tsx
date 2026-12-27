@@ -15,6 +15,7 @@ import {
   formatSupabaseError,
   type ToolRentalRow,
 } from '../lib/queries';
+import { ManageToolsCard } from '../components/AddEquipment';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export function ToolsPage() {
@@ -463,6 +464,8 @@ export function ToolsPage() {
           </table>
         </SolidCard>
       ) : null}
+
+      <ManageToolsCard />
     </div>
   );
 }

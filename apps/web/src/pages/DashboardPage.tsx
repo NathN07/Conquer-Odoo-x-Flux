@@ -646,12 +646,19 @@ export function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <SolidCard className="space-y-3">
           <h3 className="text-base font-semibold">
-            {lang === 'hi' ? 'ऑपरेटर भुगतान (घंटे अनुसार)' : 'Operator Pay Summary'}
+            {lang === 'hi' ? 'ऑपरेटर भुगतान (इस महीने)' : 'Operator Pay (this month)'}
           </h3>
           <div className="space-y-2">
             {(refQuery.data?.operators ?? []).map((op) => {
               const opHours = (jobCardsQuery.data ?? [])
-                .filter((j) => j.operator_id === op.id)
+                .filter((j) => {
+                  const month = new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'Asia/Kolkata',
+                    year: 'numeric',
+                    month: '2-digit',
+                  });
+                  return j.operator_id === op.id && month.format(new Date(j.created_at)) === month.format(new Date());
+                })
                 .reduce((acc, j) => acc + Number(j.computed_hours ?? 0), 0);
               const payPaise = Math.round(opHours * op.hourly_pay_paise);
               return (

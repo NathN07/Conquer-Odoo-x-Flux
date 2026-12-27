@@ -107,13 +107,13 @@ export function SchedulerPage() {
 
   const [calendarDate, setCalendarDate] = useState(() => {
     if (initialDateValid) return initialDateValid;
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(Date.now() + 86400000),
+    );
   });
   const shiftCalendarDate = (days: number) => {
-    const d = new Date(`${calendarDate}T00:00:00`);
-    d.setDate(d.getDate() + days);
+    const d = new Date(`${calendarDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
     setCalendarDate(d.toISOString().slice(0, 10));
   };
 
@@ -612,7 +612,7 @@ export function SchedulerPage() {
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => setCalendarDate(new Date().toISOString().slice(0, 10))}
+              onClick={() => setCalendarDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()))}
             >
               Today
             </Button>
@@ -675,9 +675,11 @@ export function SchedulerPage() {
                         const e = new Date(b.scheduled_end).getTime() + buf;
                         return s < slotEndMs && e > slotStartMs;
                       });
-                      const matchReq = dayRequests.find(
-                        (r) => Number(r.preferred_time_slot?.slice(0, 2) ?? -1) === hr,
-                      );
+                      // Farmer slots are 3 hours (06, 09, 12, 15); columns are 2 hours.
+                      const matchReq = dayRequests.find((r) => {
+                        const start = Number(r.preferred_time_slot?.slice(0, 2) ?? NaN);
+                        return start < hr + 2 && start + 3 > hr;
+                      });
                       return (
                         <td key={hr} className="p-1 text-center">
                           {m.status === 'breakdown' || serviceDue ? (

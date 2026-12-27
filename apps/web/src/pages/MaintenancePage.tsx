@@ -10,6 +10,7 @@ import {
   fetchReferenceData,
   formatSupabaseError,
 } from '../lib/queries';
+import { AddMachineCard } from '../components/AddEquipment';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export function MaintenancePage() {
@@ -484,6 +485,8 @@ export function MaintenancePage() {
           </table>
         )}
       </SolidCard>
+
+      <AddMachineCard />
     </div>
   );
 }
