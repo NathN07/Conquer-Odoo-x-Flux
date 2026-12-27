@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatInrFromPaise, type PaymentMethod } from '@dharti/shared';
 import { Check, IndianRupee, MessageCircle, ReceiptIndianRupee, Scale } from 'lucide-react';
+import { BillReceiptCard } from '../../components/billing/BillReceiptCard';
 import { Badge, Button, Input, PageHeaderBand, SolidCard, StatePanel } from '../../components/ui/primitives';
 import {
   fetchBillsAndPayments,
@@ -29,6 +30,7 @@ export function BillingPage() {
   });
 
   const [payingBill, setPayingBill] = useState<BillRow | null>(null);
+  const [receipt, setReceipt] = useState<{ id: string; celebrate: boolean } | null>(null);
   const [payRupees, setPayRupees] = useState('');
   const [payMethod, setPayMethod] = useState<PaymentMethod>('upi');
   const [payRef, setPayRef] = useState('');
@@ -89,6 +91,7 @@ export function BillingPage() {
       if (error) throw error;
     },
     onSuccess: () => {
+      if (payingBill) setReceipt({ id: payingBill.id, celebrate: true });
       setPayingBill(null);
       setPayRupees('');
       setPayRef('');
@@ -340,6 +343,9 @@ export function BillingPage() {
                     </Badge>
                   </td>
                   <td className="py-3 flex flex-wrap gap-1.5">
+                    <Button size="sm" variant="secondary" onClick={() => setReceipt({ id: b.id, celebrate: false })}>
+                      Receipt
+                    </Button>
                     {b.balance_paise > 0 ? (
                       <>
                         <Button
@@ -395,6 +401,18 @@ export function BillingPage() {
           </div>
         )}
       </SolidCard>
+
+      {bills
+        .filter((b) => b.id === receipt?.id)
+        .map((b) => (
+          <BillReceiptCard
+            key={b.id}
+            bill={b}
+            payments={(billsQuery.data?.payments ?? []).filter((p) => p.bill_id === b.id)}
+            celebrate={receipt?.celebrate ?? false}
+            onClose={() => setReceipt(null)}
+          />
+        ))}
     </div>
   );
 }
