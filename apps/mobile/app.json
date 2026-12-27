@@ -23,6 +23,13 @@
       "expo-sqlite",
       "expo-status-bar",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Dharti Agri Rentals to record your voice booking request.",
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "Allow Dharti Operator to take photos of completed fields."

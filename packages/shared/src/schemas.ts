@@ -147,3 +147,24 @@ export const ownerSettingsUpdateSchema = z.object({
   stuckTimeChargePercent: z.number().min(0).max(100),
   defaultTravelBufferMinutes: z.number().int().min(0).max(180),
 });
+
+export const VOICE_ASSISTANT_SLOTS = [
+  '06:00 - 09:00',
+  '09:00 - 12:00',
+  '12:00 - 15:00',
+  '15:00 - 18:00',
+] as const;
+
+export const voiceAssistantResponseSchema = z.object({
+  transcript: z.string(),
+  service_type: serviceTypeSchema.nullable(),
+  requested_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable(),
+  preferred_time_slot: z.enum(VOICE_ASSISTANT_SLOTS).nullable(),
+  field_id: z.string().uuid().nullable(),
+  reply: z.string().min(1).max(400),
+});
+
+export type VoiceAssistantResponse = z.infer<typeof voiceAssistantResponseSchema>;

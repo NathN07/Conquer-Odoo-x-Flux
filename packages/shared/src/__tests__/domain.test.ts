@@ -10,6 +10,7 @@ import {
   formatInrFromPaise,
   jobCardSubmitSchema,
   sortFairQueue,
+  voiceAssistantResponseSchema,
 } from '../index.js';
 
 describe('@dharti/shared domain rules', () => {
@@ -134,5 +135,27 @@ describe('@dharti/shared domain rules', () => {
       farmerSignatureDataUrl: null,
     });
     expect(badJobCard.success).toBe(false);
+  });
+
+  it('validates voice assistant JSON with null unknowns and rejects invalid slot names', () => {
+    const validPartial = voiceAssistantResponseSchema.safeParse({
+      transcript: 'Hello, I want combine harvester',
+      service_type: 'combine_harvester',
+      requested_date: null,
+      preferred_time_slot: null,
+      field_id: null,
+      reply: 'Combine harvester selected. Please pick date and slot.',
+    });
+    expect(validPartial.success).toBe(true);
+
+    const badSlot = voiceAssistantResponseSchema.safeParse({
+      transcript: 'Book tractor',
+      service_type: 'tractor_rotavator',
+      requested_date: '2026-12-28',
+      preferred_time_slot: '22:00 - 24:00',
+      field_id: null,
+      reply: 'Invalid slot.',
+    });
+    expect(badSlot.success).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,13 +14,30 @@ import { useRouter } from 'expo-router';
 import {
   SERVICE_CATALOG,
   convertToAcres,
+  voiceAssistantResponseSchema,
   type AreaUnit,
   type CropType,
   type ServiceType,
+  type VoiceAssistantResponse,
 } from '@dharti/shared';
 import type { Session } from '@supabase/supabase-js';
+import {
+  AudioModule,
+  RecordingPresets,
+  setAudioModeAsync,
+  useAudioRecorder,
+  useAudioRecorderState,
+} from 'expo-audio';
+import { File } from 'expo-file-system';
 import * as Location from 'expo-location';
+import * as Speech from 'expo-speech';
 import { supabase } from '../../src/lib/supabase';
+import {
+  extractVoiceError,
+  getTodayIstIso,
+  isSlotSelectableIst,
+  planVoiceFormPrefill,
+} from '../../src/lib/voice-assistant';
 
 interface VillageOption {
   id: string;
@@ -111,6 +128,15 @@ export default function FarmerPortalScreen() {
   const [showCustomDate, setShowCustomDate] = useState(false);
   const [submittingReq, setSubmittingReq] = useState(false);
 
+  // Voice booking assistant state (all hooks remain unconditionally above any early return)
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(audioRecorder, 250);
+  const autoStopTriggeredRef = useRef(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceResult, setVoiceResult] = useState<VoiceAssistantResponse | null>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
   const loadPublicVillages = useCallback(async () => {
     if (!supabase) return;
     setLoadingVillages(true);
@@ -130,6 +156,12 @@ export default function FarmerPortalScreen() {
   useEffect(() => {
     void loadPublicVillages();
   }, [loadPublicVillages]);
+
+  useEffect(() => {
+    return () => {
+      void Speech.stop();
+    };
+  }, []);
   const dateOffsetIso = (days: number) => {
     const d = new Date();
     d.setDate(d.getDate() + days);
@@ -456,10 +488,192 @@ export default function FarmerPortalScreen() {
     }
   };
 
+  const handleSubmitRecordedAudio = useCallback(
+    async (uri: string, durationSec: number) => {
+      if (!supabase || !session || !farmer) return;
+      setVoiceBusy(true);
+      setVoiceError(null);
+      setVoiceNotice(null);
+      try {
+        const audioBase64 = await new File(uri).base64();
+        const { data, error } = await supabase.functions.invoke('voice-assistant', {
+          body: {
+            audio_base64: audioBase64,
+            mime_type: 'audio/m4a',
+            duration_seconds: Math.min(30, Math.max(1, Math.round(durationSec))),
+            language: lang,
+          },
+        });
+
+        if (error) {
+          const parsedErr = await extractVoiceError(error, lang);
+          setVoiceError(parsedErr.message);
+          return;
+        }
+
+        if (data && typeof (data as { error?: unknown }).error === 'string') {
+          setVoiceError((data as { error: string }).error);
+          return;
+        }
+
+        const parsed = voiceAssistantResponseSchema.safeParse(data);
+        if (!parsed.success) {
+          setVoiceError(
+            lang === 'hi'
+              ? 'वॉइस जवाब समझा नहीं जा सका। कृपया नीचे फॉर्म से बुकिंग करें।'
+              : 'Could not read assistant response. Please use the booking form below.',
+          );
+          return;
+        }
+
+        const ai = parsed.data;
+        const targetService = ai.service_type ?? serviceType;
+        const todayIst = getTodayIstIso();
+        const targetDate =
+          ai.requested_date && ai.requested_date >= todayIst ? ai.requested_date : preferredDate;
+
+        // Fetch fresh availability for the AI-matched service/date so we never pre-select a busy slot
+        let targetSlots = slots;
+        if (ai.service_type || ai.requested_date) {
+          const { data: freshSlots } = await supabase.rpc('get_service_slot_availability', {
+            p_service_type: targetService,
+            p_date: targetDate,
+          });
+          if (Array.isArray(freshSlots)) {
+            targetSlots = freshSlots as Array<{ label: string; available: boolean }>;
+            setSlots(targetSlots);
+          }
+        }
+
+        const plan = planVoiceFormPrefill(
+          ai,
+          fields.map((f) => f.id),
+          targetSlots,
+          targetDate,
+        );
+
+        if (plan.nextServiceType) setServiceType(plan.nextServiceType);
+        if (plan.nextFieldId) {
+          setAddingField(false);
+          setSelectedFieldId(plan.nextFieldId);
+        }
+        if (plan.nextDate) {
+          setShowCustomDate(false);
+          setPreferredDate(plan.nextDate);
+        }
+        if (plan.nextSlot) {
+          setSelectedSlot(plan.nextSlot);
+        } else if (plan.clearSlot) {
+          setSelectedSlot('');
+        }
+
+        if (plan.slotUnavailable) {
+          setVoiceNotice(
+            lang === 'hi'
+              ? 'बोलकर मांगा गया समय खाली नहीं है। कृपया नीचे उपलब्ध (Free) स्लॉट चुनें।'
+              : 'The requested time slot is already booked/past. Please pick an available Free slot below.',
+          );
+        } else {
+          setVoiceNotice(
+            lang === 'hi'
+              ? 'फॉर्म भर दिया गया है — विवरण जांचकर नीचे "बुकिंग अनुरोध भेजें" दबाएं।'
+              : 'Form pre-filled — please review the details and press Submit Booking Request below.',
+          );
+        }
+
+        setVoiceResult(ai);
+        void Speech.stop().then(() => {
+          Speech.speak(ai.reply, {
+            language: lang === 'hi' ? 'hi-IN' : 'en-IN',
+            rate: 0.95,
+          });
+        });
+      } catch (err) {
+        const parsedErr = await extractVoiceError(err, lang);
+        setVoiceError(parsedErr.message);
+      } finally {
+        setVoiceBusy(false);
+      }
+    },
+    [farmer, fields, lang, preferredDate, serviceType, session, slots],
+  );
+
+  const handleStopAndSendVoice = useCallback(async () => {
+    if (!recorderState.isRecording) return;
+    const durationSec = Math.max(1, recorderState.durationMillis / 1000);
+    try {
+      await audioRecorder.stop();
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      const uri = audioRecorder.uri;
+      if (!uri) {
+        setVoiceError(
+          lang === 'hi'
+            ? 'ऑडियो रिकॉर्ड नहीं हो पाया। कृपया फिर से कोशिश करें।'
+            : 'No audio recording was captured. Please try again.',
+        );
+        return;
+      }
+      await handleSubmitRecordedAudio(uri, durationSec);
+    } catch (err) {
+      const parsedErr = await extractVoiceError(err, lang);
+      setVoiceError(parsedErr.message);
+    }
+  }, [audioRecorder, handleSubmitRecordedAudio, lang, recorderState.durationMillis, recorderState.isRecording]);
+
+  useEffect(() => {
+    if (!recorderState.isRecording) {
+      autoStopTriggeredRef.current = false;
+      return;
+    }
+    if (recorderState.durationMillis >= 29_500 && !autoStopTriggeredRef.current) {
+      autoStopTriggeredRef.current = true;
+      void handleStopAndSendVoice();
+    }
+  }, [handleStopAndSendVoice, recorderState.durationMillis, recorderState.isRecording]);
+
+  const handleToggleVoice = async () => {
+    if (!supabase || !session || !farmer || voiceBusy) return;
+    if (recorderState.isRecording) {
+      await handleStopAndSendVoice();
+      return;
+    }
+    setVoiceError(null);
+    setVoiceNotice(null);
+    try {
+      await Speech.stop();
+      const perm = await AudioModule.requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        setVoiceError(
+          lang === 'hi'
+            ? 'माइक की अनुमति नहीं मिली। फोन सेटिंग से माइक चालू करें या नीचे मैनुअल फॉर्म से बुक करें।'
+            : 'Microphone permission denied. Allow mic access in settings or use the manual form below.',
+        );
+        return;
+      }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
+    } catch (err) {
+      const parsedErr = await extractVoiceError(err, lang);
+      setVoiceError(parsedErr.message);
+    }
+  };
+
   const handleSignOut = async () => {
+    await Speech.stop();
+    if (recorderState.isRecording) {
+      try {
+        await audioRecorder.stop();
+      } catch {
+        // Ignore stop error on signout
+      }
+    }
     if (supabase) await supabase.auth.signOut();
     setSession(null);
     setFarmer(null);
+    setVoiceResult(null);
+    setVoiceError(null);
+    setVoiceNotice(null);
     router.replace('/');
   };
 
@@ -695,8 +909,86 @@ export default function FarmerPortalScreen() {
           </View>
 
           {tab === 'book' ? (
-            <View style={styles.card}>
-              <Text style={styles.label}>{lang === 'hi' ? '1. सेवा चुनें' : '1. Select Service'}</Text>
+            <View style={{ gap: 14 }}>
+              <View style={[styles.card, { backgroundColor: '#EEF8F3' }]}>
+                <Text style={styles.title}>
+                  {lang === 'hi' ? 'आवाज़ से बुकिंग भरें' : 'Voice Booking Assistant'}
+                </Text>
+                <Text style={styles.muted}>
+                  {lang === 'hi'
+                    ? 'माइक दबाकर बताएं कौन-सी मशीन, किस दिन और किस समय चाहिए (अधिकतम 30 सेकंड)। यह केवल फॉर्म भरेगा।'
+                    : 'Tap the mic and say the machine, date, time, and field (max 30s). It only fills the form below.'}
+                </Text>
+
+                <Pressable
+                  style={[
+                    styles.micBtn,
+                    recorderState.isRecording && styles.micBtnRecording,
+                    voiceBusy && { opacity: 0.7 },
+                  ]}
+                  onPress={() => void handleToggleVoice()}
+                  disabled={voiceBusy}
+                >
+                  {voiceBusy ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.micBtnText}>
+                      {recorderState.isRecording
+                        ? lang === 'hi'
+                          ? `⏹️ रोकें · ${Math.min(30, Math.ceil(recorderState.durationMillis / 1000))}s / 30s`
+                          : `⏹️ Tap to Stop · ${Math.min(30, Math.ceil(recorderState.durationMillis / 1000))}s / 30s`
+                        : lang === 'hi'
+                          ? '🎤 बोलने के लिए दबाएं (30s)'
+                          : '🎤 Tap to Speak (Max 30s)'}
+                    </Text>
+                  )}
+                </Pressable>
+
+                {voiceError ? (
+                  <View style={styles.voiceErrorBox}>
+                    <Text style={styles.voiceErrorText}>{voiceError}</Text>
+                  </View>
+                ) : null}
+
+                {voiceResult ? (
+                  <View style={styles.voiceReplyBox}>
+                    {voiceResult.transcript ? (
+                      <Text style={styles.muted}>
+                        <Text style={{ fontWeight: '800', color: '#091712' }}>
+                          {lang === 'hi' ? 'आपने कहा: ' : 'Heard: '}
+                        </Text>
+                        {voiceResult.transcript}
+                      </Text>
+                    ) : null}
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: '#1B4D3E' }}>
+                      {voiceResult.reply}
+                    </Text>
+                    {voiceNotice ? (
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#B45309' }}>
+                        {voiceNotice}
+                      </Text>
+                    ) : null}
+                    <Pressable
+                      style={styles.secondaryBtn}
+                      onPress={() => {
+                        void Speech.stop().then(() => {
+                          Speech.speak(voiceResult.reply, {
+                            language: lang === 'hi' ? 'hi-IN' : 'en-IN',
+                            rate: 0.95,
+                          });
+                        });
+                      }}
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        🔊 {lang === 'hi' ? 'दोबारा सुनें' : 'Speak Reply Again'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.label}>{lang === 'hi' ? '1. सेवा चुनें' : '1. Select Service'}</Text>
               <View style={styles.chipWrap}>
                 {(Object.keys(SERVICE_CATALOG) as ServiceType[]).map((key) => (
                   <Pressable
@@ -861,13 +1153,7 @@ export default function FarmerPortalScreen() {
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {slots.map((s) => {
                       const active = selectedSlot === s.label;
-                      const isToday = preferredDate === new Date().toISOString().slice(0, 10);
-                      const slotStartHour = Number(s.label.slice(0, 2));
-                      const nowIstHour = Number(
-                        new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }),
-                      );
-                      const isPast = isToday && slotStartHour <= nowIstHour;
-                      const disabled = !s.available || isPast;
+                      const disabled = !isSlotSelectableIst(s.label, s.available, preferredDate);
                       return (
                         <Pressable
                           key={s.label}
@@ -902,6 +1188,7 @@ export default function FarmerPortalScreen() {
                       : 'Submit Booking Request'}
                 </Text>
               </Pressable>
+              </View>
             </View>
           ) : (
             <View style={{ gap: 10 }}>
@@ -1047,4 +1334,35 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   linkText: { color: '#1B4D3E', fontWeight: '800', fontSize: 14, paddingVertical: 4 },
+  micBtn: {
+    minHeight: 72,
+    borderRadius: 18,
+    backgroundColor: '#1B4D3E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  micBtnRecording: {
+    backgroundColor: '#B91C1C',
+    borderWidth: 2,
+    borderColor: '#F59E0B',
+  },
+  micBtnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  voiceErrorBox: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    borderRadius: 12,
+    padding: 12,
+  },
+  voiceErrorText: { color: '#991B1B', fontSize: 13, fontWeight: '700' },
+  voiceReplyBox: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#4BB08E',
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
 });
